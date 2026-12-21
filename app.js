@@ -64,7 +64,7 @@
     { id: "PENDULUM_ARC", title: "Reloj Cósmico", subtitle: "Examen · Enfoque" },
   ];
 
-  const DONUT_COLORS = ["#59F8E8", "#20A4F3", "#54BAFA", "#D64B62", "#7C9EB2", "#3B7A8C"];
+  const DONUT_COLORS = ["#2DD4BF", "#FBBF77", "#5EEAD4", "#F87171", "#94B3B8", "#1C4B56"];
 
   /* =========================================================
    * 2. UTILIDADES SEGURAS Y FORMATEO
@@ -645,6 +645,8 @@
       breakRatioDivisor: FLOW_CONSTANTS.DEFAULT_BREAK_RATIO_DIVISOR,
       accumulatedFocusMillis: 0,
       activeSegmentStartWall: 0,
+      accumulatedPausedMillis: 0,
+      pauseSegmentStartWall: 0,
       sessionStartedWallMillis: 0,
       sessionEndedWallMillis: 0,
       distractionNotes: [],
@@ -768,6 +770,19 @@
     const secs = Math.floor(getElapsedFocusMillis() / 1000);
     if (timer.phase === "REFLECTION" || timer.phase === "BREAK") return Math.max(1, secs);
     return secs;
+  }
+
+  function getElapsedPausedMillis() {
+    const base = Math.max(0, timer.accumulatedPausedMillis || 0);
+    if (timer.phase === "PAUSED" && timer.pauseSegmentStartWall > 0) {
+      const delta = Math.max(0, Date.now() - timer.pauseSegmentStartWall);
+      return base + delta;
+    }
+    return base;
+  }
+
+  function getElapsedPausedSeconds() {
+    return Math.floor(getElapsedPausedMillis() / 1000);
   }
 
   function getBreakRemainingSeconds() {
@@ -1042,8 +1057,10 @@
 
   function renderAnimationScene(targetCtx, width, height, cx, cy, r, timestamp, anim, isBreak, isRunning, isAmbient) {
     const t = prefersReducedMotion ? 0 : (timestamp / 1000) * (isRunning ? 1 : 0.25);
-    const accent = isBreak ? "#59F8E8" : "#20A4F3";
-    const accent2 = isBreak ? "#20A4F3" : "#59F8E8";
+    const rgb1 = isBreak ? "251, 191, 119" : "45, 212, 191";
+    const rgb2 = isBreak ? "45, 212, 191" : "94, 234, 212";
+    const accent = isBreak ? "#FBBF77" : "#2DD4BF";
+    const accent2 = isBreak ? "#2DD4BF" : "#5EEAD4";
     const scale = r / 132;
 
     targetCtx.save();
@@ -1054,7 +1071,7 @@
     }
 
     const glow = targetCtx.createRadialGradient(cx, cy, r * 0.14, cx, cy, r);
-    glow.addColorStop(0, isBreak ? "rgba(89, 248, 232, 0.16)" : "rgba(32, 164, 243, 0.16)");
+    glow.addColorStop(0, `rgba(${rgb1}, 0.16)`);
     glow.addColorStop(1, "rgba(3, 25, 30, 0)");
     targetCtx.fillStyle = glow;
     targetCtx.fillRect(0, 0, width, height);
@@ -1066,7 +1083,7 @@
       case "ORBITAL": {
         for (let i = 0; i < 3; i++) {
           const rad = 58 + i * 26;
-          targetCtx.strokeStyle = i === 1 ? "rgba(89,248,232,0.24)" : "rgba(32,164,243,0.24)";
+          targetCtx.strokeStyle = i === 1 ? `rgba(${rgb2},0.24)` : `rgba(${rgb1},0.24)`;
           targetCtx.lineWidth = isAmbient ? 0.9 : 1.2;
           targetCtx.beginPath();
           targetCtx.ellipse(0, 0, rad, rad * 0.56, t * 0.18 + i * 1.05, 0, Math.PI * 2);
@@ -1089,7 +1106,7 @@
         const pulse = 0.85 + 0.15 * Math.sin(t * 1.15);
         for (let i = 0; i < 3; i++) {
           const rad = (62 + i * 24) * pulse;
-          targetCtx.fillStyle = i % 2 === 0 ? "rgba(89,248,232,0.10)" : "rgba(32,164,243,0.09)";
+          targetCtx.fillStyle = i % 2 === 0 ? `rgba(${rgb1},0.10)` : `rgba(${rgb2},0.08)`;
           targetCtx.beginPath();
           targetCtx.arc(0, 0, rad, 0, Math.PI * 2);
           targetCtx.fill();
@@ -1107,7 +1124,7 @@
           }
           targetCtx.lineTo(160, 160);
           targetCtx.closePath();
-          targetCtx.fillStyle = w === 0 ? "rgba(32,164,243,0.16)" : "rgba(89,248,232,0.10)";
+          targetCtx.fillStyle = w === 0 ? `rgba(${rgb1},0.16)` : `rgba(${rgb2},0.10)`;
           targetCtx.fill();
         }
         break;
@@ -1116,7 +1133,7 @@
         for (let i = 0; i < 18; i++) {
           const x = -112 + ((i * 37) % 224);
           const y = ((t * (38 + (i % 4) * 14) + i * 43) % 340) - 170;
-          targetCtx.strokeStyle = i % 3 === 0 ? "rgba(89,248,232,0.45)" : "rgba(32,164,243,0.35)";
+          targetCtx.strokeStyle = i % 3 === 0 ? `rgba(${rgb2},0.42)` : `rgba(${rgb1},0.34)`;
           targetCtx.lineWidth = isAmbient ? 1.0 : 1.6;
           targetCtx.beginPath();
           targetCtx.moveTo(x, y);
@@ -1127,14 +1144,14 @@
       }
       case "RADAR_SWEEP": {
         for (let ring = 40; ring <= 120; ring += 40) {
-          targetCtx.strokeStyle = "rgba(32,164,243,0.18)";
+          targetCtx.strokeStyle = `rgba(${rgb1},0.18)`;
           targetCtx.lineWidth = isAmbient ? 0.8 : 1;
           targetCtx.beginPath();
           targetCtx.arc(0, 0, ring, 0, Math.PI * 2);
           targetCtx.stroke();
         }
         const ang = t * 1.1;
-        targetCtx.fillStyle = "rgba(89,248,232,0.16)";
+        targetCtx.fillStyle = `rgba(${rgb1},0.15)`;
         targetCtx.beginPath();
         targetCtx.moveTo(0, 0);
         targetCtx.arc(0, 0, 132, ang - 0.55, ang);
@@ -1148,7 +1165,7 @@
           const a = (i * Math.PI * 2) / petals + t * 0.2;
           targetCtx.save();
           targetCtx.rotate(a);
-          targetCtx.strokeStyle = i % 2 === 0 ? "rgba(89,248,232,0.28)" : "rgba(32,164,243,0.28)";
+          targetCtx.strokeStyle = i % 2 === 0 ? `rgba(${rgb1},0.28)` : `rgba(${rgb2},0.24)`;
           targetCtx.lineWidth = isAmbient ? 0.9 : 1.4;
           targetCtx.beginPath();
           targetCtx.ellipse(54, 0, 34, 15, 0, 0, Math.PI * 2);
@@ -1164,7 +1181,7 @@
         const startX = -((bars - 1) * gap) / 2;
         for (let i = 0; i < bars; i++) {
           const h = 14 + Math.abs(Math.sin(t * 2.4 + i * 0.55)) * 42;
-          targetCtx.fillStyle = i % 2 === 0 ? "rgba(32,164,243,0.34)" : "rgba(89,248,232,0.26)";
+          targetCtx.fillStyle = i % 2 === 0 ? `rgba(${rgb1},0.34)` : `rgba(${rgb2},0.24)`;
           targetCtx.fillRect(startX + i * gap - barW / 2, 78 - h, barW, h);
         }
         break;
@@ -1176,7 +1193,7 @@
           const x = Math.cos(ang + i * 0.4) * rad;
           const y = Math.sin(ang * 1.2 + i) * rad;
           const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 2));
-          targetCtx.fillStyle = i % 2 === 0 ? `rgba(89,248,232,${alpha})` : `rgba(84,186,250,${alpha})`;
+          targetCtx.fillStyle = i % 2 === 0 ? `rgba(${rgb1},${alpha})` : `rgba(${rgb2},${alpha})`;
           targetCtx.beginPath();
           targetCtx.arc(x, y, isAmbient ? 1.8 : 2.8, 0, Math.PI * 2);
           targetCtx.fill();
@@ -1188,7 +1205,7 @@
           const y = -92 + i * 14;
           const x1 = Math.sin(t * 1.6 + i * 0.55) * 76;
           const x2 = -Math.sin(t * 1.6 + i * 0.55) * 76;
-          targetCtx.strokeStyle = "rgba(193,207,218,0.16)";
+          targetCtx.strokeStyle = "rgba(148,179,184,0.18)";
           targetCtx.lineWidth = isAmbient ? 0.8 : 1;
           targetCtx.beginPath();
           targetCtx.moveTo(x1, y);
@@ -1207,19 +1224,19 @@
       }
       case "PENDULUM_ARC": {
         const swing = Math.sin(t * 1.2) * 0.72;
-        targetCtx.strokeStyle = "rgba(89,248,232,0.22)";
+        targetCtx.strokeStyle = `rgba(${rgb2},0.22)`;
         targetCtx.lineWidth = isAmbient ? 0.9 : 1.4;
         targetCtx.beginPath();
         targetCtx.arc(0, -60, 148, Math.PI * 0.5 - 0.75, Math.PI * 0.5 + 0.75);
         targetCtx.stroke();
         const px = Math.sin(swing) * 148;
         const py = -60 + Math.cos(swing) * 148;
-        targetCtx.strokeStyle = "rgba(32,164,243,0.45)";
+        targetCtx.strokeStyle = `rgba(${rgb1},0.45)`;
         targetCtx.beginPath();
         targetCtx.moveTo(0, -60);
         targetCtx.lineTo(px, py);
         targetCtx.stroke();
-        targetCtx.fillStyle = accent2;
+        targetCtx.fillStyle = accent;
         targetCtx.beginPath();
         targetCtx.arc(px, py, isAmbient ? 3.8 : 5.5, 0, Math.PI * 2);
         targetCtx.fill();
@@ -1333,6 +1350,8 @@
     timer.phase = "FLOWING";
     timer.accumulatedFocusMillis = 0;
     timer.activeSegmentStartWall = now;
+    timer.accumulatedPausedMillis = 0;
+    timer.pauseSegmentStartWall = 0;
     timer.sessionStartedWallMillis = now;
     timer.sessionEndedWallMillis = 0;
     timer.distractionNotes = [];
@@ -1350,6 +1369,7 @@
     if (timer.phase !== "FLOWING") return;
     timer.accumulatedFocusMillis = getElapsedFocusMillis();
     timer.activeSegmentStartWall = 0;
+    timer.pauseSegmentStartWall = Date.now();
     timer.phase = "PAUSED";
     persistTimer();
     renderTimerView();
@@ -1357,7 +1377,10 @@
 
   function resumeFlow() {
     if (timer.phase !== "PAUSED") return;
-    timer.activeSegmentStartWall = Date.now();
+    const now = Date.now();
+    timer.accumulatedPausedMillis = getElapsedPausedMillis();
+    timer.pauseSegmentStartWall = 0;
+    timer.activeSegmentStartWall = now;
     timer.phase = "FLOWING";
     persistTimer();
     renderTimerView();
@@ -1382,9 +1405,12 @@
       ? `Distracciones anotadas:\n${timer.distractionNotes.map((n) => `• ${n}`).join("\n")}`
       : "";
 
+    const pausedMillis = getElapsedPausedMillis();
     timer.phase = "REFLECTION";
     timer.accumulatedFocusMillis = focusMillis;
     timer.activeSegmentStartWall = 0;
+    timer.accumulatedPausedMillis = pausedMillis;
+    timer.pauseSegmentStartWall = 0;
     timer.sessionEndedWallMillis = Date.now();
     timer.continuousFlowStreakSeconds = newContinuous;
     timer.suggestLongBreak = newContinuous >= FLOW_CONSTANTS.LONG_BREAK_SUGGESTION_STREAK_SECONDS;
@@ -1411,6 +1437,9 @@
       persistPrefs();
     }
 
+    const pausedSeconds = getElapsedPausedSeconds();
+    const totalBreakSeconds = Math.max(0, (actualBreakSeconds || 0) + pausedSeconds);
+
     const session = {
       id: uid(),
       taskTitle: (timer.taskTitle || "").trim() || `${getCategory(timer.category).label} · ${timer.subTag}`,
@@ -1421,7 +1450,8 @@
       endedAtMillis: timer.sessionEndedWallMillis || Date.now(),
       focusSeconds,
       earnedBreakSeconds,
-      actualBreakSeconds,
+      actualBreakSeconds: totalBreakSeconds,
+      pausedSeconds,
       breakRatioDivisor: timer.breakRatioDivisor,
       focusQuality: clamp(Number(timer.reflectionQuality) || 4, 1, 5),
       distractionCount: timer.distractionCount || 0,
@@ -1508,15 +1538,18 @@
     document.getElementById("break-alert-banner").hidden = true;
     const elapsedBreak = getBreakElapsedSeconds();
 
+    let totalRestSeconds = elapsedBreak + getElapsedPausedSeconds();
     if (timer.savedSessionId) {
       const idx = sessions.findIndex((s) => s.id === timer.savedSessionId);
       if (idx !== -1) {
-        sessions[idx].actualBreakSeconds = Math.max(0, elapsedBreak);
+        const pausedSecs = sessions[idx].pausedSeconds || 0;
+        totalRestSeconds = Math.max(0, elapsedBreak + pausedSecs);
+        sessions[idx].actualBreakSeconds = totalRestSeconds;
         persistSessions();
       }
     }
 
-    const nextStreak = elapsedBreak >= FLOW_CONSTANTS.STREAK_RESET_BREAK_SECONDS
+    const nextStreak = totalRestSeconds >= FLOW_CONSTANTS.STREAK_RESET_BREAK_SECONDS
       ? 0
       : (timer.continuousFlowStreakSeconds || 0);
 
@@ -1580,9 +1613,15 @@
 
     const stageSnap = computeFlowStage(focusSecs);
     const formattedFocus = formatTimer(focusSecs);
+    const pausedSecs = getElapsedPausedSeconds();
+    const earnedLabelText = timer.phase === "PAUSED"
+      ? `En pausa (descanso): ${formatTimer(pausedSecs)}`
+      : (pausedSecs > 0
+          ? `Descanso ganado: ${formatTimer(earnedSecs)} · Pausa: ${formatTimer(pausedSecs)}`
+          : `Descanso ganado: ${formatTimer(earnedSecs)}`);
+
     document.getElementById("timer-display").textContent = formattedFocus;
-    document.getElementById("dial-earned-label").textContent =
-      `Descanso ganado: ${formatTimer(earnedSecs)}`;
+    document.getElementById("dial-earned-label").textContent = earnedLabelText;
 
     ringEl.style.strokeDashoffset = String(FLOW_CONSTANTS.RING_CIRCUMFERENCE * (1 - stageSnap.timelineProgress));
     document.getElementById("stage-progress-fill").style.width = `${(stageSnap.timelineProgress * 100).toFixed(1)}%`;
@@ -1590,14 +1629,14 @@
     // Sync reloj grande y barra persistente
     document.getElementById("focus-timer-display").textContent = formattedFocus;
     document.getElementById("focus-stage-label").textContent = stageSnap.currentStage.title;
-    document.getElementById("focus-earned-label").textContent = `Descanso ganado: ${formatTimer(earnedSecs)}`;
+    document.getElementById("focus-earned-label").textContent = earnedLabelText;
     document.getElementById("focus-ring-progress").style.strokeDashoffset =
       String(FOCUS_RING_CIRCUMFERENCE * (1 - stageSnap.timelineProgress));
     document.getElementById("focus-stage-fill").style.width = `${(stageSnap.timelineProgress * 100).toFixed(1)}%`;
     document.getElementById("active-bar-time").textContent = formattedFocus;
     document.getElementById("active-bar-label").textContent =
       timer.phase === "PAUSED"
-        ? `Pausado · ${stageSnap.currentStage.shortLabel}`
+        ? `Pausa (desc. ${formatTimer(pausedSecs)}) · ${stageSnap.currentStage.shortLabel}`
         : `${stageSnap.currentStage.shortLabel} · ${(timer.taskTitle || "").trim() || getCategory(timer.category).label}`;
 
     document.getElementById("stage-title").textContent = stageSnap.currentStage.title;
@@ -1771,6 +1810,15 @@
     document.getElementById("reflection-ratio-label").textContent = `Descanso proporcional (1:${timer.breakRatioDivisor})`;
     document.getElementById("reflection-earned-break").textContent = formatTimer(earned);
     document.getElementById("save-start-break-btn").textContent = `Guardar e iniciar descanso (${formatTimer(earned)})`;
+
+    const pausedSecs = getElapsedPausedSeconds();
+    const pausedNoteEl = document.getElementById("reflection-paused-note");
+    if (pausedSecs > 0) {
+      pausedNoteEl.hidden = false;
+      pausedNoteEl.textContent = `Pausas contadas como descanso: ${formatTimer(pausedSecs)}`;
+    } else {
+      pausedNoteEl.hidden = true;
+    }
 
     document.getElementById("start-long-break-btn").hidden = !timer.suggestLongBreak;
 
@@ -2026,9 +2074,9 @@
       return `
         <g data-weekly-idx="${i}" style="cursor:pointer">
           <rect x="${x}" y="16" width="${barW}" height="110" rx="6" fill="rgba(255,255,255,0.03)"></rect>
-          ${workH > 0 ? `<rect x="${x}" y="${yWork}" width="${barW}" height="${workH}" rx="4" fill="#59F8E8"></rect>` : ""}
-          ${studyH > 0 ? `<rect x="${x}" y="${yStudy}" width="${barW}" height="${studyH}" rx="4" fill="#20A4F3"></rect>` : ""}
-          <text x="${x + barW / 2}" y="148" text-anchor="middle" fill="#8DA3B3" font-size="11.5">${d.dayLabel}</text>
+          ${workH > 0 ? `<rect x="${x}" y="${yWork}" width="${barW}" height="${workH}" rx="4" fill="#FBBF77"></rect>` : ""}
+          ${studyH > 0 ? `<rect x="${x}" y="${yStudy}" width="${barW}" height="${studyH}" rx="4" fill="#2DD4BF"></rect>` : ""}
+          <text x="${x + barW / 2}" y="148" text-anchor="middle" fill="#94B3B8" font-size="11.5">${d.dayLabel}</text>
         </g>
       `;
     }).join("");
@@ -2086,7 +2134,7 @@
     container.innerHTML = `
       <div class="donut-svg-wrap">
         <svg viewBox="0 0 156 156" role="img" aria-label="Reparto del enfoque">
-          <circle cx="78" cy="78" r="${radius}" fill="none" stroke="#0D2F38" stroke-width="18"></circle>
+          <circle cx="78" cy="78" r="${radius}" fill="none" stroke="#113740" stroke-width="18"></circle>
           ${arcs}
         </svg>
         <div class="donut-center">
@@ -2122,13 +2170,13 @@
     const diff = avg(secondHalf) - avg(firstHalf);
     if (diff >= 0.25) {
       statusEl.textContent = "Subiendo";
-      statusEl.style.color = "var(--secondary)";
+      statusEl.style.color = "var(--enfoque)";
     } else if (diff <= -0.25) {
       statusEl.textContent = "En descenso";
-      statusEl.style.color = "var(--error)";
+      statusEl.style.color = "var(--peligro)";
     } else {
       statusEl.textContent = "Estable";
-      statusEl.style.color = "var(--text-muted)";
+      statusEl.style.color = "var(--texto-suave)";
     }
 
     const w = 420;
@@ -2147,12 +2195,12 @@
       <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Tendencia de calidad">
         ${[1, 3, 5].map((q) => {
           const y = padY + ((5 - q) / 4) * (h - padY * 2 - 12);
-          return `<line x1="${padX}" y1="${y}" x2="${w - padX}" y2="${y}" stroke="rgba(26,70,82,0.55)" stroke-dasharray="3 4"></line>
-                  <text x="6" y="${y + 4}" fill="#8DA3B3" font-size="10">${q}★</text>`;
+          return `<line x1="${padX}" y1="${y}" x2="${w - padX}" y2="${y}" stroke="rgba(28,75,86,0.65)" stroke-dasharray="3 4"></line>
+                  <text x="6" y="${y + 4}" fill="#94B3B8" font-size="10">${q}★</text>`;
         }).join("")}
-        <polyline fill="none" stroke="#59F8E8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${poly}"></polyline>
+        <polyline fill="none" stroke="#2DD4BF" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${poly}"></polyline>
         ${coords.map((c, i) => `
-          <circle cx="${c.x}" cy="${c.y}" r="${ui.selectedTrendIndex === i ? 7 : 4.5}" fill="${ui.selectedTrendIndex === i ? "#EAF1F6" : "#20A4F3"}" stroke="#03191E" stroke-width="1.5" data-trend-idx="${i}" style="cursor:pointer"></circle>
+          <circle cx="${c.x}" cy="${c.y}" r="${ui.selectedTrendIndex === i ? 7 : 4.5}" fill="${ui.selectedTrendIndex === i ? "#E6F4F1" : "#FBBF77"}" stroke="#03191E" stroke-width="1.5" data-trend-idx="${i}" style="cursor:pointer"></circle>
         `).join("")}
       </svg>
     `;
@@ -2181,8 +2229,8 @@
       return `
         <g data-hourly-idx="${i}" style="cursor:pointer">
           <rect x="${x}" y="26" width="${barW}" height="96" rx="6" fill="rgba(255,255,255,0.03)"></rect>
-          ${barH > 0 ? `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="#20A4F3"></rect>` : ""}
-          <text x="${x + barW / 2}" y="142" text-anchor="middle" fill="#8DA3B3" font-size="10.5">${b.label}</text>
+          ${barH > 0 ? `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="#2DD4BF"></rect>` : ""}
+          <text x="${x + barW / 2}" y="142" text-anchor="middle" fill="#94B3B8" font-size="10.5">${b.label}</text>
         </g>
       `;
     }).join("");
@@ -2197,9 +2245,9 @@
       .filter(Boolean);
 
     const line = pts.length >= 2
-      ? `<polyline fill="none" stroke="#59F8E8" stroke-width="2" points="${pts.map((p) => `${p.x},${p.y}`).join(" ")}"></polyline>`
+      ? `<polyline fill="none" stroke="#FBBF77" stroke-width="2" points="${pts.map((p) => `${p.x},${p.y}`).join(" ")}"></polyline>`
       : "";
-    const dots = pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#59F8E8"></circle>`).join("");
+    const dots = pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#FBBF77"></circle>`).join("");
 
     const container = document.getElementById("chart-hourly");
     container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Ritmo por bloques horarios">${bars}${line}${dots}</svg>`;
@@ -2301,7 +2349,12 @@
     listEl.innerHTML = filtered.map((s) => {
       const catLabel = getCategory(s.category).label;
       const locText = (s.location || "").trim() ? ` · ${escapeHtml(s.location.trim())}` : "";
-      const breakText = s.actualBreakSeconds > 0 ? `Desc. ${formatDurationHuman(s.actualBreakSeconds)}` : "Sin descanso";
+      const pausedSecs = Number(s.pausedSeconds) || 0;
+      const breakText = s.actualBreakSeconds > 0
+        ? (pausedSecs > 0
+            ? `Desc. ${formatDurationHuman(s.actualBreakSeconds)} (pausa ${formatDurationHuman(pausedSecs)})`
+            : `Desc. ${formatDurationHuman(s.actualBreakSeconds)}`)
+        : "Sin descanso";
       const manualTag = s.isManualEntry ? " · Manual" : "";
       return `
         <article class="session-card">
@@ -2935,7 +2988,7 @@
 
   // Ticker de refresco visual (el tiempo REAL siempre sale de Date.now())
   window.setInterval(() => {
-    if (timer.phase === "FLOWING" || timer.phase === "BREAK") {
+    if (timer.phase === "FLOWING" || timer.phase === "PAUSED" || timer.phase === "BREAK") {
       renderTimerTickOnly();
     }
   }, 250);
