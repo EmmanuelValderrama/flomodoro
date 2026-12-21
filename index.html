@@ -1,0 +1,1136 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#03191E" />
+    <title>Método Flowmodoro</title>
+    <meta
+      name="description"
+      content="Versión web 100% local y privada de la app Android Método Flowmodoro: cronómetro de flujo preciso, descansos proporcionales, estadísticas e historial en localStorage."
+    />
+    <meta property="og:title" content="Método Flowmodoro" />
+    <meta
+      property="og:description"
+      content="Versión web 100% local y privada de la app Android Método Flowmodoro."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
+
+    <!-- Encabezado principal (3 zonas limpias: Marca / Navegación desktop / Acción Ajustes) -->
+    <header class="app-header">
+      <div class="header-inner">
+        <a href="#enfoque" class="brand-wordmark" data-nav-link="timer">
+          <svg class="brand-mark" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+            <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" stroke-width="2" opacity="0.3" />
+            <path d="M14 3 A11 11 0 1 1 3.7 17.8" fill="none" stroke="#59F8E8" stroke-width="2.4" stroke-linecap="round" />
+            <circle cx="14" cy="14" r="3.2" fill="#20A4F3" />
+          </svg>
+          <span>Flowmodoro</span>
+        </a>
+
+        <nav class="desktop-nav" aria-label="Navegación principal" role="tablist">
+          <button type="button" class="nav-link is-active" role="tab" aria-selected="true" data-tab="timer">
+            Enfoque
+          </button>
+          <button type="button" class="nav-link" role="tab" aria-selected="false" data-tab="stats">
+            Estadísticas
+          </button>
+          <button type="button" class="nav-link" role="tab" aria-selected="false" data-tab="history">
+            Historial
+          </button>
+          <button type="button" class="nav-link" role="tab" aria-selected="false" data-tab="method">
+            Método
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            class="btn-header-settings"
+            id="open-settings-btn"
+            aria-label="Abrir ajustes"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Ajustes</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Banner de aviso cuando termina el descanso (alternativa visual si no hay permisos de notificación) -->
+    <div id="break-alert-banner" class="alert-banner" role="alert" hidden>
+      <div class="alert-banner-content">
+        <span class="alert-banner-text">Tu descanso proporcional terminó. ¿Listo para volver a fluir?</span>
+        <div class="alert-banner-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="banner-extend-btn">+2m</button>
+          <button type="button" class="btn btn-primary btn-sm" id="banner-finish-btn">Volver a fluir</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Barra persistente visible en todas las pantallas cuando hay una sesión activa minimizada -->
+    <div id="active-session-bar" class="active-session-bar" role="region" aria-label="Sesión activa" hidden>
+      <div class="active-session-inner">
+        <button type="button" class="active-bar-expand" id="active-bar-expand-btn" aria-label="Abrir reloj grande">
+          <span class="active-bar-time tabular" id="active-bar-time">00:00</span>
+          <span class="active-bar-sep" aria-hidden="true">·</span>
+          <span class="active-bar-label" id="active-bar-label">En flujo</span>
+        </button>
+        <div class="active-bar-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="active-bar-pause-btn">Pausar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="active-bar-open-btn">Ampliar</button>
+        </div>
+      </div>
+    </div>
+
+    <main id="main-content" class="app-main" tabindex="-1">
+      <!-- ==================== TAB 1: ENFOQUE ==================== -->
+      <section id="view-timer" class="view is-active" aria-labelledby="timer-heading">
+        <h1 id="timer-heading" class="sr-only">Temporizador Método Flowmodoro</h1>
+
+        <!-- Modo Normal: IDLE / FLOWING / PAUSED / BREAK -->
+        <div id="timer-active-layout" class="timer-layout">
+          <!-- Columna izquierda (Escritorio) / Arriba (Móvil): Etapa y progreso -->
+          <div class="timer-stage-column">
+            <article class="stage-card" aria-label="Progreso de etapas de flujo">
+              <div class="stage-card-header">
+                <div>
+                  <p class="stage-kicker" id="stage-kicker">Listo para fluir</p>
+                  <h2 class="stage-title" id="stage-title">Arranque</h2>
+                </div>
+                <div class="stage-ratio-wrap">
+                  <span class="meta-text" id="stage-ratio-label">Ratio 1:5</span>
+                </div>
+              </div>
+
+              <div class="stage-nodes" id="stage-nodes" aria-label="Las 4 etapas del flujo">
+                <!-- Generado dinámicamente por app.js -->
+              </div>
+
+              <div class="stage-progress-track" aria-hidden="true">
+                <div class="stage-progress-fill" id="stage-progress-fill"></div>
+              </div>
+              <div class="stage-axis" id="stage-axis">
+                <span>0m</span>
+                <span>10m</span>
+                <span>20m</span>
+                <span>40m</span>
+              </div>
+
+              <div class="stage-footer" id="stage-footer">
+                <!-- Actualizado dinámicamente por app.js -->
+              </div>
+            </article>
+
+            <!-- Tarea, categoría y etiquetas -->
+            <article class="panel task-panel" id="task-panel">
+              <button
+                type="button"
+                class="task-title-trigger"
+                id="task-title-btn"
+                aria-label="Editar tarea actual"
+              >
+                <span class="task-title-label">Tarea actual</span>
+                <span class="task-title-value is-placeholder" id="task-title-display">
+                  ¿En qué vas a concentrarte?
+                </span>
+              </button>
+
+              <div class="category-toggle" role="group" aria-label="Categoría del bloque">
+                <button type="button" class="seg-btn is-active" data-category="STUDY" id="cat-study-btn">
+                  Estudio
+                </button>
+                <button type="button" class="seg-btn" data-category="WORK" id="cat-work-btn">
+                  Trabajo
+                </button>
+              </div>
+
+              <div class="tags-header">
+                <span class="field-label">Etiqueta</span>
+                <button type="button" class="text-action-btn" id="open-custom-tag-btn">
+                  + Etiqueta
+                </button>
+              </div>
+              <div class="chips-row" id="tags-row" role="group" aria-label="Etiquetas">
+                <!-- Generado dinámicamente por app.js -->
+              </div>
+            </article>
+
+            <!-- Distracciones estacionadas -->
+            <article class="panel distractions-panel" id="distractions-panel" hidden>
+              <div class="panel-header-inline">
+                <h3 class="panel-title-sm">Distracciones estacionadas</h3>
+                <span class="meta-text tabular" id="distractions-count-label">0</span>
+              </div>
+              <ul class="distractions-list" id="distractions-list"></ul>
+            </article>
+          </div>
+
+          <!-- Columna derecha (Escritorio) / Centro (Móvil): Cronómetro circular y controles -->
+          <div class="timer-dial-column">
+            <div class="dial-card">
+              <div class="dial-top-meta">
+                <span class="meta-text" id="dial-phase-label">Listo para fluir</span>
+                <button
+                  type="button"
+                  class="text-action-btn"
+                  id="open-animation-picker-btn"
+                  aria-label="Cambiar animación visual"
+                >
+                  <span id="dial-animation-label">Auto · Órbita Astral</span>
+                </button>
+              </div>
+
+              <div class="dial-stage" id="dial-stage">
+                <canvas id="flow-canvas" width="320" height="320" aria-hidden="true"></canvas>
+                <svg class="dial-ring" viewBox="0 0 320 320" aria-hidden="true">
+                  <circle class="dial-ring-track" cx="160" cy="160" r="142" />
+                  <circle class="dial-ring-progress" id="dial-ring-progress" cx="160" cy="160" r="142" />
+                </svg>
+
+                <div class="dial-readout">
+                  <div class="timer-digits tabular" id="timer-display" aria-live="off">00:00</div>
+                  <div class="dial-earned" id="dial-earned-label">Descanso ganado: 00:00</div>
+                  <div class="dial-streak meta-text" id="dial-streak-label" hidden></div>
+                </div>
+              </div>
+
+              <!-- Controles principales -->
+              <div class="dial-controls" id="dial-controls">
+                <!-- IDLE -->
+                <div class="controls-group" id="controls-idle">
+                  <div class="control-stack">
+                    <button type="button" class="circle-btn circle-btn-primary" id="start-flow-btn" aria-label="Iniciar flujo">
+                      <svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor" aria-hidden="true">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </button>
+                    <span class="control-caption">Iniciar</span>
+                  </div>
+                </div>
+
+                <!-- FLOWING / PAUSED -->
+                <div class="controls-group" id="controls-flowing" hidden>
+                  <div class="control-stack control-side">
+                    <button type="button" class="circle-btn circle-btn-secondary" id="pause-resume-btn" aria-label="Pausar flujo">
+                      <svg id="pause-icon" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                        <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+                      </svg>
+                      <svg id="resume-icon" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" hidden>
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </button>
+                    <span class="control-caption" id="pause-resume-caption">Pausa</span>
+                  </div>
+
+                  <div class="control-stack">
+                    <button type="button" class="circle-btn circle-btn-primary" id="finish-flow-btn" aria-label="Terminar bloque">
+                      <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
+                        <rect x="6" y="6" width="12" height="12" rx="2" />
+                      </svg>
+                    </button>
+                    <span class="control-caption">Detener</span>
+                  </div>
+
+                  <div class="control-stack control-side">
+                    <button type="button" class="circle-btn circle-btn-burgundy" id="open-distraction-btn" aria-label="Anotar distracción">
+                      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                      </svg>
+                    </button>
+                    <span class="control-caption" id="distraction-caption">Anotar</span>
+                  </div>
+                </div>
+
+                <!-- BREAK -->
+                <div class="controls-group" id="controls-break" hidden>
+                  <button type="button" class="btn btn-outline btn-extend" id="extend-break-btn">
+                    +2m
+                  </button>
+                  <div class="control-stack">
+                    <button type="button" class="circle-btn circle-btn-break" id="finish-break-btn" aria-label="Terminar descanso y volver a fluir">
+                      <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </button>
+                    <span class="control-caption">Terminar</span>
+                  </div>
+                </div>
+              </div>
+
+              <p class="dial-hint meta-text" id="dial-hint">
+                Cronómetro ascendente sin presión de cuenta regresiva. Detén el bloque cuando sientas fatiga.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modo Reflexión al terminar el bloque -->
+        <div id="reflection-layout" class="reflection-layout" hidden>
+          <article class="panel reflection-card" aria-labelledby="reflection-title">
+            <div class="reflection-head">
+              <div>
+                <p class="stage-kicker">Bloque completado</p>
+                <h2 id="reflection-title" class="section-title">Resumen y descanso</h2>
+              </div>
+              <div class="reflection-focus-stat">
+                <span class="meta-text">Enfoque</span>
+                <strong class="tabular" id="reflection-focus-duration">00:00</strong>
+              </div>
+            </div>
+
+            <div class="earned-break-banner">
+              <div>
+                <span class="earned-break-label" id="reflection-ratio-label">Descanso proporcional (1:5)</span>
+                <div class="earned-break-time tabular" id="reflection-earned-break">00:00</div>
+              </div>
+              <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#59F8E8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8h1a4 4 0 0 1 0 8h-1" />
+                <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+                <line x1="6" y1="1" x2="6" y2="4" />
+                <line x1="10" y1="1" x2="10" y2="4" />
+                <line x1="14" y1="1" x2="14" y2="4" />
+              </svg>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-outline btn-full"
+              id="start-long-break-btn"
+              hidden
+            >
+              Acumulaste +90m seguidos · Tomar descanso largo (20:00)
+            </button>
+
+            <div class="reflection-block">
+              <div class="panel-header-inline">
+                <label class="field-label">¿Dónde te concentraste?</label>
+                <span class="meta-text accent-ice" id="reflection-location-hint" hidden>Se guardará para la próxima</span>
+              </div>
+              <div class="chips-row" id="reflection-locations-row" role="group" aria-label="Lugares"></div>
+              <button type="button" class="text-action-btn" id="open-custom-location-btn">
+                + Agregar lugar
+              </button>
+            </div>
+
+            <div class="reflection-block">
+              <span class="field-label">¿Qué tan profundo fue tu flujo?</span>
+              <div class="stars-row" id="reflection-stars" role="radiogroup" aria-label="Calidad del enfoque de 1 a 5 estrellas">
+                <!-- Generado por app.js -->
+              </div>
+            </div>
+
+            <div class="reflection-block">
+              <label class="field-label" for="reflection-notes-input">Notas o aprendizajes del bloque (opcional)</label>
+              <textarea
+                id="reflection-notes-input"
+                class="input-control textarea-control"
+                rows="3"
+                maxlength="600"
+                placeholder="¿Qué avanzaste? ¿Qué funcionó bien?"
+              ></textarea>
+            </div>
+
+            <div class="reflection-actions">
+              <button type="button" class="btn btn-primary btn-full btn-lg" id="save-start-break-btn">
+                Guardar e iniciar descanso (00:00)
+              </button>
+              <div class="reflection-secondary-row">
+                <button type="button" class="btn btn-outline btn-full" id="save-without-break-btn">
+                  Saltar descanso
+                </button>
+                <button type="button" class="btn btn-ghost btn-danger-text" id="discard-session-btn">
+                  Descartar
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: ESTADÍSTICAS ==================== -->
+      <section id="view-stats" class="view" aria-labelledby="stats-heading" hidden>
+        <div class="section-header">
+          <div>
+            <h1 id="stats-heading" class="page-title">Estadísticas</h1>
+            <p class="page-subtitle">Tu rendimiento real guardado localmente en este navegador</p>
+          </div>
+          <div class="segmented-bar" role="group" aria-label="Periodo de estadísticas" id="stats-period-bar">
+            <button type="button" class="seg-btn" data-period="TODAY">Hoy</button>
+            <button type="button" class="seg-btn is-active" data-period="WEEK">7 días</button>
+            <button type="button" class="seg-btn" data-period="MONTH">30 días</button>
+            <button type="button" class="seg-btn" data-period="ALL">Todo</button>
+          </div>
+        </div>
+
+        <div id="stats-empty" class="panel empty-state" hidden>
+          <svg viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="#59F8E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="32" cy="32" r="24" opacity="0.3" />
+            <path d="M18 38l8-10 8 6 12-16" />
+          </svg>
+          <h2 class="empty-title">Aún no hay sesiones registradas</h2>
+          <p class="empty-desc">
+            Inicia tu primer bloque Flowmodoro o registra una sesión manual para descubrir tu span real de concentración.
+          </p>
+          <button type="button" class="btn btn-primary" id="empty-stats-start-btn">
+            Comenzar mi primer flujo
+          </button>
+        </div>
+
+        <div id="stats-content" class="stats-content">
+          <!-- KPI Grid -->
+          <div class="kpi-grid" id="stats-kpi-grid"></div>
+
+          <!-- Grid principal 2 columnas en escritorio -->
+          <div class="stats-grid-2col">
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Actividad últimos 7 días</h2>
+                  <p class="card-subtitle">Minutos enfocados por categoría</p>
+                </div>
+                <div class="legend-inline">
+                  <span class="legend-item"><span class="legend-swatch swatch-study"></span>Estudio</span>
+                  <span class="legend-item"><span class="legend-swatch swatch-work"></span>Trabajo</span>
+                </div>
+              </div>
+              <div id="chart-weekly" class="chart-area"></div>
+              <p class="chart-detail meta-text" id="chart-weekly-detail">Toca o pasa el cursor sobre un día para ver el detalle.</p>
+            </article>
+
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Distribución por etapas</h2>
+                  <p class="card-subtitle">Flujo (20m+) y Profundo (40m+) frente a Arranque</p>
+                </div>
+                <span class="meta-text accent-ice tabular" id="stages-flow20-label">0% Flujo (20m+)</span>
+              </div>
+              <div id="chart-stages" class="chart-area"></div>
+            </article>
+          </div>
+
+          <div class="stats-grid-2col">
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Disciplina y distracciones</h2>
+                  <p class="card-subtitle" id="discipline-hint">Sin descansos calculados</p>
+                </div>
+                <span class="meta-text tabular" id="discipline-ratio-label">Ratio 1:5</span>
+              </div>
+              <div id="stats-discipline"></div>
+            </article>
+
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Curva de fatiga</h2>
+                  <p class="card-subtitle">Calidad promedio según la duración del bloque</p>
+                </div>
+                <span class="meta-text accent-ice tabular" id="fatigue-optimal-label"></span>
+              </div>
+              <div id="chart-fatigue"></div>
+              <p class="chart-detail meta-text" id="fatigue-hint"></p>
+            </article>
+          </div>
+
+          <!-- Calendario 30 días -->
+          <article class="panel chart-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Calendario mensual (30d)</h2>
+                <p class="card-subtitle" id="heatmap-summary">0 días activos</p>
+              </div>
+              <span class="meta-text accent-ice tabular" id="heatmap-goal-label">0% meta</span>
+            </div>
+            <div id="chart-heatmap" class="heatmap-grid"></div>
+            <div class="heatmap-footer">
+              <p class="meta-text" id="heatmap-detail">Selecciona un día para ver los minutos enfocados.</p>
+              <div class="heatmap-legend" aria-hidden="true">
+                <span>Menos</span>
+                <span class="hm-cell hm-0"></span>
+                <span class="hm-cell hm-1"></span>
+                <span class="hm-cell hm-2"></span>
+                <span class="hm-cell hm-3"></span>
+                <span>Meta</span>
+              </div>
+            </div>
+          </article>
+
+          <div class="stats-grid-2col">
+            <article class="panel chart-card">
+              <h2 class="card-title">Estudio vs. Trabajo</h2>
+              <div id="stats-category-split" class="stack-gap"></div>
+              <hr class="hairline" />
+              <h3 class="card-title-sm">Tu mejor franja de concentración</h3>
+              <p class="card-subtitle">Duración promedio de flujo por horario</p>
+              <div id="stats-timeslots" class="stack-gap-sm"></div>
+            </article>
+
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Reparto del enfoque</h2>
+                  <p class="card-subtitle">Proporción del tiempo total enfocado</p>
+                </div>
+                <div class="segmented-bar seg-sm" role="group" aria-label="Agrupar reparto">
+                  <button type="button" class="seg-btn is-active" data-donut="location" id="donut-location-btn">Lugar</button>
+                  <button type="button" class="seg-btn" data-donut="tag" id="donut-tag-btn">Etiqueta</button>
+                </div>
+              </div>
+              <div id="chart-donut" class="donut-layout"></div>
+            </article>
+          </div>
+
+          <div class="stats-grid-2col">
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Tendencia de calidad</h2>
+                  <p class="card-subtitle" id="trend-subtitle">Últimos bloques · Toca un punto para ver detalle</p>
+                </div>
+                <span class="meta-text tabular" id="trend-status-label"></span>
+              </div>
+              <div id="chart-trend" class="chart-area"></div>
+              <p class="chart-detail meta-text" id="chart-trend-detail">Selecciona un punto para ver el lugar y etapa.</p>
+            </article>
+
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Ritmo por bloques horarios</h2>
+                  <p class="card-subtitle">Minutos enfocados (barras) y calidad (línea)</p>
+                </div>
+              </div>
+              <div id="chart-hourly" class="chart-area"></div>
+              <p class="chart-detail meta-text" id="chart-hourly-detail">Selecciona un bloque horario para ver su promedio.</p>
+            </article>
+          </div>
+
+          <div class="stats-grid-2col">
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Rendimiento por lugar</h2>
+                  <p class="card-subtitle" id="best-location-label">Compara en qué espacio rindes mejor</p>
+                </div>
+                <div class="segmented-bar seg-sm" role="group" aria-label="Métrica de lugares" id="location-metric-bar">
+                  <button type="button" class="seg-btn is-active" data-loc-metric="score">Índice</button>
+                  <button type="button" class="seg-btn" data-loc-metric="quality">Calidad</button>
+                  <button type="button" class="seg-btn" data-loc-metric="avg">Duración</button>
+                  <button type="button" class="seg-btn" data-loc-metric="total">Total</button>
+                </div>
+              </div>
+              <div id="chart-locations"></div>
+            </article>
+
+            <article class="panel chart-card">
+              <h2 class="card-title">Etiquetas principales</h2>
+              <p class="card-subtitle">Top 5 temas con más tiempo enfocado</p>
+              <div id="stats-top-tags" class="stack-gap-sm"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: HISTORIAL ==================== -->
+      <section id="view-history" class="view" aria-labelledby="history-heading" hidden>
+        <div class="section-header">
+          <div>
+            <h1 id="history-heading" class="page-title">Historial</h1>
+            <p class="page-subtitle" id="history-count-label">0 bloques guardados en este dispositivo</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="open-manual-session-btn">
+            Registrar sesión manual
+          </button>
+        </div>
+
+        <div class="history-toolbar">
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="search"
+              id="history-search-input"
+              class="input-control search-input"
+              placeholder="Buscar tarea, etiqueta o lugar…"
+              aria-label="Buscar sesiones"
+            />
+            <button type="button" class="icon-clear-btn" id="history-search-clear" aria-label="Limpiar búsqueda" hidden>
+              ×
+            </button>
+          </div>
+
+          <div class="segmented-bar" role="group" aria-label="Filtrar historial por categoría" id="history-filter-bar">
+            <button type="button" class="seg-btn is-active" data-filter="ALL">Todas</button>
+            <button type="button" class="seg-btn" data-filter="STUDY">Estudio</button>
+            <button type="button" class="seg-btn" data-filter="WORK">Trabajo</button>
+          </div>
+        </div>
+
+        <div id="history-list" class="history-list"></div>
+      </section>
+
+      <!-- ==================== TAB 4: MÉTODO ==================== -->
+      <section id="view-method" class="view" aria-labelledby="method-heading" hidden>
+        <div class="section-header">
+          <div>
+            <h1 id="method-heading" class="page-title">Método Flowmodoro</h1>
+            <p class="page-subtitle">Concentración continua sin cortes rígidos</p>
+          </div>
+        </div>
+
+        <div class="method-grid">
+          <article class="panel method-hero">
+            <h2 class="section-title">¿Qué es el Flowmodoro?</h2>
+            <p class="prose">
+              A diferencia del Pomodoro clásico que te interrumpe cada 25 minutos aunque estés en plena inspiración,
+              el <strong>Método Flowmodoro</strong> usa un cronómetro ascendente. Trabajas hasta que tu enfoque baja
+              de forma natural y luego ganas un descanso proporcional al tiempo que lograste mantenerte en flujo.
+            </p>
+          </article>
+
+          <article class="panel">
+            <h2 class="card-title">Las 4 etapas del flujo</h2>
+            <ol class="guide-list">
+              <li>
+                <span class="guide-step tabular">1</span>
+                <div>
+                  <strong>Arranque (0–10 min)</strong>
+                  <p class="muted">Supera la fricción inicial y elimina distracciones.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">2</span>
+                <div>
+                  <strong>Calentamiento (10–20 min)</strong>
+                  <p class="muted">Tu mente entra en ritmo y deja de saltar entre ideas.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">3</span>
+                <div>
+                  <strong>Flujo (20–40 min)</strong>
+                  <p class="muted">Inmersión constante donde avanzas sin esfuerzo.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">4</span>
+                <div>
+                  <strong>Flujo Profundo (40+ min)</strong>
+                  <p class="muted">Máxima claridad mental; descansa solo al sentir fatiga.</p>
+                </div>
+              </li>
+            </ol>
+          </article>
+
+          <article class="panel">
+            <h2 class="card-title">Cómo aplicarlo en 5 pasos</h2>
+            <ol class="guide-list">
+              <li>
+                <span class="guide-step tabular">1</span>
+                <div>
+                  <strong>Elige una única tarea</strong>
+                  <p class="muted">Define si es Estudio o Trabajo y evita la multitarea.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">2</span>
+                <div>
+                  <strong>Inicia el cronómetro ascendente</strong>
+                  <p class="muted">Empieza desde 00:00 sin presión de cuenta regresiva.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">3</span>
+                <div>
+                  <strong>Estaciona distracciones</strong>
+                  <p class="muted">Si surge algo urgente en tu mente, usa "Anotar distracción" y sigue.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">4</span>
+                <div>
+                  <strong>Para cuando baje tu enfoque</strong>
+                  <p class="muted">Detén el bloque al sentir cansancio mental o cerrar una idea lógica.</p>
+                </div>
+              </li>
+              <li>
+                <span class="guide-step tabular">5</span>
+                <div>
+                  <strong>Toma tu descanso proporcional</strong>
+                  <p class="muted" id="guide-step5-desc">Descansa según tu fórmula (ej. 1:5) para recargar sin enfriarte.</p>
+                </div>
+              </li>
+            </ol>
+          </article>
+
+          <article class="panel">
+            <h2 class="card-title" id="guide-formula-title">Fórmula de descanso (Ratio 1:5)</h2>
+            <p class="prose" id="guide-formula-desc">
+              Descanso = Tiempo enfocado ÷ 5. (Usa 1:4 para esfuerzo cognitivo muy alto, 1:5 estándar o 1:6 para flujo ligero).
+            </p>
+            <div class="formula-table" id="guide-formula-table" role="table" aria-label="Ejemplos de descanso proporcional"></div>
+          </article>
+
+          <article class="panel">
+            <h2 class="card-title">En Estudio</h2>
+            <p class="prose">
+              Ideal para temarios densos, ejercicios de física/matemáticas y lectura profunda donde calentar toma 15–20 minutos.
+            </p>
+          </article>
+
+          <article class="panel">
+            <h2 class="card-title">En Trabajo</h2>
+            <p class="prose">
+              Perfecto para programación, diseño y redacción estratégica sin perder el hilo mental cada 25 minutos.
+            </p>
+          </article>
+
+          <article class="panel method-full">
+            <h2 class="card-title">Por qué importan tus estadísticas</h2>
+            <p class="prose">
+              Al registrar tu duración real, calidad percibida, distracciones y lugar, descubres cuál es tu curva
+              de fatiga y cuánto dura tu concentración óptima. Todo se guarda únicamente en tu navegador con privacidad total.
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- Navegación inferior fija en móvil -->
+    <nav class="mobile-bottom-nav" aria-label="Navegación móvil" role="tablist">
+      <button type="button" class="bottom-nav-btn is-active" role="tab" aria-selected="true" data-tab="timer">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2.5" />
+          <path d="M9 2h6" />
+        </svg>
+        <span>Enfoque</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" role="tab" aria-selected="false" data-tab="stats">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="6" y1="20" x2="6" y2="14" />
+          <line x1="12" y1="20" x2="12" y2="6" />
+          <line x1="18" y1="20" x2="18" y2="10" />
+        </svg>
+        <span>Estadísticas</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" role="tab" aria-selected="false" data-tab="history">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <polyline points="3 3 3 8 8 8" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span>Historial</span>
+      </button>
+      <button type="button" class="bottom-nav-btn" role="tab" aria-selected="false" data-tab="method">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        </svg>
+        <span>Método</span>
+      </button>
+    </nav>
+
+    <!-- ==================== MODO ENFOQUE PANTALLA COMPLETA ==================== -->
+    <section
+      id="focus-overlay"
+      class="focus-overlay"
+      role="region"
+      aria-label="Reloj de concentración en pantalla completa"
+      hidden
+    >
+      <canvas id="focus-ambient-canvas" aria-hidden="true"></canvas>
+      <div class="focus-aura" aria-hidden="true"></div>
+
+      <header class="focus-overlay-top">
+        <div class="focus-top-info">
+          <span class="focus-phase-text" id="focus-phase-text">En estado de flujo</span>
+          <div class="focus-task-row">
+            <span class="focus-task-title" id="focus-task-title">Enfoque</span>
+            <span class="focus-meta-sep" aria-hidden="true">·</span>
+            <span class="focus-meta-text" id="focus-meta-text">Estudio · General</span>
+          </div>
+        </div>
+        <div class="focus-top-actions">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm focus-ghost-btn"
+            id="focus-animation-btn"
+            aria-label="Cambiar animación visual"
+          >
+            <span id="focus-animation-label">Órbita Astral</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm focus-ghost-btn"
+            id="focus-minimize-btn"
+            aria-label="Minimizar reloj grande"
+          >
+            Minimizar
+          </button>
+        </div>
+      </header>
+
+      <div class="focus-overlay-center">
+        <div class="focus-clock-frame" id="focus-clock-frame">
+          <svg class="focus-ring" viewBox="0 0 420 420" aria-hidden="true">
+            <circle class="focus-ring-halo" cx="210" cy="210" r="196" />
+            <circle class="focus-ring-track" cx="210" cy="210" r="184" />
+            <circle class="focus-ring-progress" id="focus-ring-progress" cx="210" cy="210" r="184" />
+          </svg>
+          <div class="focus-readout">
+            <div class="focus-stage-label" id="focus-stage-label">Arranque</div>
+            <div class="focus-timer-digits tabular" id="focus-timer-display" aria-live="off">00:00</div>
+            <div class="focus-earned tabular" id="focus-earned-label">Descanso ganado: 00:30</div>
+          </div>
+        </div>
+
+        <div class="focus-stage-strip">
+          <div class="focus-stage-track" aria-hidden="true">
+            <div class="focus-stage-fill" id="focus-stage-fill"></div>
+          </div>
+          <div class="focus-stage-axis" aria-hidden="true">
+            <span>0m</span>
+            <span>10m</span>
+            <span>20m</span>
+            <span>40m</span>
+          </div>
+          <p class="focus-stage-footer" id="focus-stage-footer"></p>
+        </div>
+      </div>
+
+      <footer class="focus-overlay-controls">
+        <div class="control-stack">
+          <button
+            type="button"
+            class="circle-btn circle-btn-secondary focus-btn-side"
+            id="focus-pause-resume-btn"
+            aria-label="Pausar flujo"
+          >
+            <svg id="focus-pause-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+              <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+            </svg>
+            <svg id="focus-resume-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" hidden>
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <span class="control-caption" id="focus-pause-caption">Pausa</span>
+        </div>
+
+        <div class="control-stack">
+          <button
+            type="button"
+            class="circle-btn circle-btn-primary focus-btn-main"
+            id="focus-finish-btn"
+            aria-label="Terminar bloque"
+          >
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+            </svg>
+          </button>
+          <span class="control-caption">Detener</span>
+        </div>
+
+        <div class="control-stack">
+          <button
+            type="button"
+            class="circle-btn circle-btn-burgundy focus-btn-side"
+            id="focus-distraction-btn"
+            aria-label="Anotar distracción"
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+            </svg>
+          </button>
+          <span class="control-caption" id="focus-distraction-caption">Anotar</span>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== MODALES ==================== -->
+    <div id="modal-backdrop" class="modal-backdrop" hidden>
+      <!-- Modal Tarea -->
+      <div class="modal-dialog" id="modal-task" role="dialog" aria-modal="true" aria-labelledby="modal-task-title" hidden>
+        <h2 id="modal-task-title" class="modal-title">Tarea actual</h2>
+        <input
+          type="text"
+          id="task-title-input"
+          class="input-control"
+          maxlength="80"
+          placeholder="¿En qué vas a concentrarte?"
+          aria-label="Nombre de la tarea actual"
+        />
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+          <button type="button" class="btn btn-primary" id="save-task-title-btn">Guardar</button>
+        </div>
+      </div>
+
+      <!-- Modal Etiqueta personalizada -->
+      <div class="modal-dialog" id="modal-tag" role="dialog" aria-modal="true" aria-labelledby="modal-tag-title" hidden>
+        <h2 id="modal-tag-title" class="modal-title">Nueva etiqueta</h2>
+        <input
+          type="text"
+          id="custom-tag-input"
+          class="input-control"
+          maxlength="24"
+          placeholder="Ej. Matemáticas, Backend, Inglés"
+          aria-label="Nombre de nueva etiqueta"
+        />
+        <div id="saved-custom-tags-wrap" class="stack-gap-sm" hidden>
+          <span class="field-label">Tus etiquetas guardadas</span>
+          <div id="saved-custom-tags-list" class="chips-row"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+          <button type="button" class="btn btn-primary" id="save-custom-tag-btn">Agregar</button>
+        </div>
+      </div>
+
+      <!-- Modal Lugar personalizado -->
+      <div class="modal-dialog" id="modal-location" role="dialog" aria-modal="true" aria-labelledby="modal-location-title" hidden>
+        <h2 id="modal-location-title" class="modal-title">Nuevo lugar</h2>
+        <input
+          type="text"
+          id="custom-location-input"
+          class="input-control"
+          maxlength="40"
+          placeholder="Ej. Sala de estudio, Coworking, Parque"
+          aria-label="Nombre de nuevo lugar"
+        />
+        <div id="saved-custom-locations-wrap" class="stack-gap-sm" hidden>
+          <span class="field-label">Tus lugares guardados</span>
+          <div id="saved-custom-locations-list" class="chips-row"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+          <button type="button" class="btn btn-primary" id="save-custom-location-btn">Agregar</button>
+        </div>
+      </div>
+
+      <!-- Modal Distracción -->
+      <div class="modal-dialog" id="modal-distraction" role="dialog" aria-modal="true" aria-labelledby="modal-distraction-title" hidden>
+        <h2 id="modal-distraction-title" class="modal-title">Anotar distracción</h2>
+        <p class="modal-desc">Estaciónala aquí para revisarla en tu descanso sin romper tu flujo actual.</p>
+        <input
+          type="text"
+          id="distraction-input"
+          class="input-control"
+          maxlength="120"
+          placeholder="Ej. Revisar correo, buscar tema X…"
+          aria-label="Descripción de la distracción"
+        />
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+          <button type="button" class="btn btn-primary" id="save-distraction-btn">Guardar y seguir</button>
+        </div>
+      </div>
+
+      <!-- Modal Selector de animación -->
+      <div class="modal-dialog modal-wide" id="modal-animation" role="dialog" aria-modal="true" aria-labelledby="modal-animation-title" hidden>
+        <div class="modal-head-row">
+          <h2 id="modal-animation-title" class="modal-title">Animación del cronómetro</h2>
+          <button type="button" class="icon-close-btn" data-close-modal aria-label="Cerrar">×</button>
+        </div>
+        <p class="modal-desc">El modo automático cambia la visualización según tu categoría, etiqueta o descanso.</p>
+        <div id="animation-picker-grid" class="animation-grid"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" data-close-modal>Listo</button>
+        </div>
+      </div>
+
+      <!-- Modal Ajustes y Privacidad -->
+      <div class="modal-dialog modal-wide" id="modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title" hidden>
+        <div class="modal-head-row">
+          <h2 id="modal-settings-title" class="modal-title">Ajustes y Privacidad</h2>
+          <button type="button" class="icon-close-btn" data-close-modal aria-label="Cerrar">×</button>
+        </div>
+
+        <div class="settings-privacy-box">
+          <strong>Modo 100% local y privado</strong>
+          <p class="muted">
+            Sin cuentas, sin servidores, sin cookies de terceros ni rastreadores. Todo tu historial y preferencias se guardan únicamente en este navegador (localStorage).
+          </p>
+        </div>
+
+        <div class="settings-group">
+          <span class="field-label">Proporción de descanso (Trabajo ÷ Divisor)</span>
+          <div class="ratio-options" id="settings-ratio-options">
+            <button type="button" class="ratio-card" data-divisor="4">
+              <strong class="tabular">1:4</strong>
+              <span>Intenso (25%)</span>
+            </button>
+            <button type="button" class="ratio-card is-active" data-divisor="5">
+              <strong class="tabular">1:5</strong>
+              <span>Estándar (20%)</span>
+            </button>
+            <button type="button" class="ratio-card" data-divisor="6">
+              <strong class="tabular">1:6</strong>
+              <span>Ligero (17%)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <label class="field-label" for="settings-daily-goal" id="settings-daily-goal-label">
+            Meta diaria de enfoque: 120 min (2h 0m)
+          </label>
+          <input
+            type="range"
+            id="settings-daily-goal"
+            class="range-control"
+            min="30"
+            max="480"
+            step="15"
+            value="120"
+          />
+          <div class="range-scale meta-text tabular">
+            <span>30m</span>
+            <span>4h</span>
+            <span>8h</span>
+          </div>
+        </div>
+
+        <div class="settings-group settings-switches">
+          <label class="switch-row" for="settings-haptic">
+            <span>
+              <strong>Vibración al terminar descanso</strong>
+              <small class="muted" id="haptic-support-note">Disponible en dispositivos compatibles</small>
+            </span>
+            <input type="checkbox" id="settings-haptic" class="switch-input" checked />
+          </label>
+
+          <label class="switch-row" for="settings-sound">
+            <span>
+              <strong>Sonido suave al terminar descanso</strong>
+              <small class="muted">Tono sintetizado localmente con Web Audio API</small>
+            </span>
+            <input type="checkbox" id="settings-sound" class="switch-input" checked />
+          </label>
+
+          <div class="test-alert-row">
+            <button type="button" class="btn btn-outline btn-sm" id="test-feedback-btn">
+              Probar alerta
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-group notifications-box">
+          <div>
+            <strong>Notificaciones del navegador</strong>
+            <p class="muted" id="notification-status-text">
+              Activa las notificaciones para recibir el aviso de fin de descanso aunque la pestaña esté en segundo plano.
+            </p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="request-notifications-btn">
+            Activar notificaciones
+          </button>
+        </div>
+
+        <hr class="hairline" />
+
+        <div class="settings-danger-zone">
+          <div>
+            <strong>Borrar todos los datos</strong>
+            <p class="muted">Elimina todo tu historial, etiquetas, lugares, estado del temporizador y ajustes locales.</p>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="clear-all-data-btn">
+            Borrar todo
+          </button>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary btn-full" data-close-modal>Listo</button>
+        </div>
+      </div>
+
+      <!-- Modal Sesión manual -->
+      <div class="modal-dialog modal-wide" id="modal-manual" role="dialog" aria-modal="true" aria-labelledby="modal-manual-title" hidden>
+        <div class="modal-head-row">
+          <h2 id="modal-manual-title" class="modal-title">Registrar sesión manual</h2>
+          <button type="button" class="icon-close-btn" data-close-modal aria-label="Cerrar">×</button>
+        </div>
+
+        <form id="manual-session-form" class="stack-gap">
+          <div class="category-toggle" role="group" aria-label="Categoría">
+            <button type="button" class="seg-btn is-active" data-manual-cat="STUDY" id="manual-cat-study">Estudio</button>
+            <button type="button" class="seg-btn" data-manual-cat="WORK" id="manual-cat-work">Trabajo</button>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="manual-title-input">Tarea o tema</label>
+            <input type="text" id="manual-title-input" class="input-control" maxlength="80" placeholder="Ej. Repaso de cálculo integral" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-field">
+              <label class="field-label" for="manual-tag-select">Etiqueta</label>
+              <select id="manual-tag-select" class="input-control"></select>
+            </div>
+            <div class="form-field">
+              <label class="field-label" for="manual-location-input">Lugar (opcional)</label>
+              <input type="text" id="manual-location-input" class="input-control" maxlength="40" list="manual-location-datalist" placeholder="Casa, Biblioteca…" />
+              <datalist id="manual-location-datalist"></datalist>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-field">
+              <label class="field-label" for="manual-focus-input">Enfoque (min)</label>
+              <input type="number" id="manual-focus-input" class="input-control tabular" min="1" max="600" value="40" required />
+            </div>
+            <div class="form-field">
+              <label class="field-label" for="manual-break-input">Descanso (min)</label>
+              <input type="number" id="manual-break-input" class="input-control tabular" min="0" max="180" value="8" required />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <span class="field-label">Calidad del enfoque</span>
+            <div class="stars-row" id="manual-stars" role="radiogroup" aria-label="Calidad de 1 a 5 estrellas"></div>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="manual-notes-input">Notas (opcional)</label>
+            <textarea id="manual-notes-input" class="input-control textarea-control" rows="2" maxlength="500"></textarea>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar sesión</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Modal Confirmación genérica -->
+      <div class="modal-dialog" id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
+        <h2 id="modal-confirm-title" class="modal-title">Confirmar acción</h2>
+        <p class="modal-desc" id="modal-confirm-desc"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal>Cancelar</button>
+          <button type="button" class="btn btn-danger" id="modal-confirm-ok-btn">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast / Snackbar accesible -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
