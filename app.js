@@ -876,15 +876,15 @@
   }
 
   // Sombra suave que acompaña al reloj para que se lea sobre cualquier foto.
-  function drawReadoutShade(c, w, centerY, height) {
+  function drawReadoutShade(c, w, centerY, height, resting) {
     const rx = Math.min(w * 0.75, 520);
     const ry = height * 1.05;
     c.save();
     c.translate(w / 2, centerY);
     c.scale(1, ry / rx);
     const shade = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-    shade.addColorStop(0, "rgba(9, 16, 38, 0.66)");
-    shade.addColorStop(0.45, "rgba(9, 16, 38, 0.54)");
+    shade.addColorStop(0, `rgba(9, 16, 38, ${resting ? 0.8 : 0.7})`);
+    shade.addColorStop(0.5, `rgba(9, 16, 38, ${resting ? 0.7 : 0.58})`);
     shade.addColorStop(1, "rgba(9, 16, 38, 0)");
     c.fillStyle = shade;
     c.fillRect(-rx, -rx, rx * 2, rx * 2);
@@ -948,7 +948,7 @@
 
     const readoutCenter = surface - gap - readoutH / 2;
     drawAmbient(c, w, h, waveClock, anim.id);
-    if (hasPhoto) drawReadoutShade(c, w, readoutCenter, readoutH);
+    if (hasPhoto) drawReadoutShade(c, w, readoutCenter, readoutH, resting);
     c.globalAlpha = 0.5;
     renderAnimationScene(c, w, h, w / 2, readoutCenter, Math.max(170, Math.min(w, h) * 0.36), waveClock, anim, resting, true);
     c.globalAlpha = 1;

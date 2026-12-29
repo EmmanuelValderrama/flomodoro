@@ -663,7 +663,7 @@ dd {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(rgba(9, 16, 38, 0.72), rgba(9, 16, 38, 0.24) 130px, rgba(9, 16, 38, 0.18));
+  background: linear-gradient(rgba(9, 16, 38, 0.8), rgba(9, 16, 38, 0.78) 90px, rgba(9, 16, 38, 0.2) 210px, rgba(9, 16, 38, 0.16));
 }
 
 .has-photo .tide-photo {
@@ -696,6 +696,7 @@ dd {
   color: var(--foam);
 }
 
+.tide.has-photo.is-paused .tide-phase,
 .has-photo:not(.is-break) .tide-earned {
   color: #FFC4AE;
 }

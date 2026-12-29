@@ -5,9 +5,29 @@
 (() => {
   "use strict";
 
+  // `position` es el punto de la foto que se conserva al recortarla en pantallas estrechas.
   const BACKGROUNDS = [
-    // { id, title, file, thumb, anim, position }
-  ];
+    { id: "aurora", title: "Aurora boreal", anim: "AURORA", position: "50% 60%" },
+    { id: "noche-estrellada", title: "Noche estrellada", anim: "STARS", position: "50% 50%" },
+    { id: "bosque-nevado", title: "Bosque nevado", anim: "SNOW", position: "50% 50%" },
+    { id: "lago-invernal", title: "Lago invernal", anim: "SNOW", position: "60% 50%" },
+    { id: "cabana", title: "Cabaña en la nieve", anim: "SNOW", position: "52% 50%" },
+    { id: "cumbres", title: "Cumbres nevadas", anim: "MIST", position: "42% 50%" },
+    { id: "valle-con-niebla", title: "Valle con niebla", anim: "MIST", position: "50% 40%" },
+    { id: "bosque-soleado", title: "Bosque soleado", anim: "SUNRAYS", position: "50% 50%" },
+    { id: "bosque-al-anochecer", title: "Bosque al anochecer", anim: "GLOW", position: "45% 50%" },
+    { id: "lago-turquesa", title: "Lago turquesa", anim: "BIRDS", position: "45% 50%" },
+    { id: "playa", title: "Playa al amanecer", anim: "BIRDS", position: "35% 50%" },
+    { id: "embarcadero", title: "Embarcadero al ocaso", anim: "EMBERS", position: "50% 50%" },
+    { id: "cascada", title: "Cascada", anim: "MIST", position: "72% 50%" },
+    { id: "tierras-altas", title: "Tierras altas", anim: "RAIN", position: "60% 50%" },
+    { id: "dunas", title: "Dunas", anim: "SAND", position: "32% 50%" },
+    { id: "valle-rojo", title: "Valle rojo", anim: "SAND", position: "20% 50%" },
+    { id: "camino-de-otono", title: "Camino de otoño", anim: "LEAVES", position: "50% 50%" },
+    { id: "cerezos", title: "Cerezos en flor", anim: "PETALS", position: "30% 50%" },
+    { id: "lavanda", title: "Campo de lavanda", anim: "SUNRAYS", position: "62% 50%" },
+    { id: "amanecer", title: "Montañas al amanecer", anim: "BIRDS", position: "60% 50%" },
+  ].map((b) => ({ ...b, file: `fondos/${b.id}.webp`, thumb: `fondos/${b.id}-mini.webp` }));
 
   const AMBIENTS = [
     { id: "SNOW", title: "Nevada", subtitle: "Copos que caen despacio" },
