@@ -224,6 +224,27 @@ dd {
   color: var(--foam);
 }
 
+.header-actions {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+}
+
+#account-label {
+  max-width: 24vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-label {
+  display: none;
+}
+
+.btn-header-settings svg {
+  flex-shrink: 0;
+}
+
 /* ==================== AVISOS Y BARRA DE SESIÓN ==================== */
 .alert-banner {
   background: var(--rest);
@@ -1960,6 +1981,78 @@ body.has-focus-overlay {
   gap: 12px;
 }
 
+/* Inicio de sesión y registro: pantalla completa con la marea al fondo */
+.modal-dialog.modal-screen {
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--stage-1), var(--stage-1)) bottom / 100% 24px no-repeat,
+    linear-gradient(var(--stage-2), var(--stage-2)) bottom 24px left 0 / 100% 16px no-repeat,
+    linear-gradient(var(--stage-3), var(--stage-3)) bottom 40px left 0 / 100% 10px no-repeat,
+    var(--night);
+  padding-bottom: 74px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+
+.auth-title {
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.auth-warning {
+  color: var(--text);
+  border-left: 4px solid var(--danger);
+  padding-left: 14px;
+}
+
+.auth-warning strong {
+  color: var(--foam);
+}
+
+.auth-switch {
+  text-align: center;
+}
+
+.field-error {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.input-control[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.password-field {
+  position: relative;
+}
+
+.password-field .input-control {
+  padding-right: 92px;
+}
+
+.password-field .text-action-btn {
+  position: absolute;
+  right: 14px;
+  top: 4px;
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1984,14 +2077,26 @@ body.has-focus-overlay {
 }
 
 @media (min-width: 640px) {
+  .settings-label {
+    display: inline;
+  }
+
   .modal-backdrop {
     align-items: center;
     padding: 20px;
   }
 
+  .modal-backdrop:has(.modal-screen:not([hidden])) {
+    padding: 0;
+  }
+
   .modal-dialog {
     border-radius: 24px;
     padding: 28px;
+  }
+
+  .modal-dialog.modal-screen {
+    padding-bottom: 74px;
   }
 
   .modal-dialog.modal-wide {

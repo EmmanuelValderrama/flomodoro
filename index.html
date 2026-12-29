@@ -7,12 +7,12 @@
     <title>Método Flowmodoro</title>
     <meta
       name="description"
-      content="Versión web 100% local y privada de la app Android Método Flowmodoro: cronómetro de flujo preciso, descansos proporcionales, estadísticas e historial en localStorage."
+      content="Versión web de la app Android Método Flowmodoro: cronómetro de flujo preciso, descansos proporcionales, estadísticas e historial, con cuenta opcional."
     />
     <meta property="og:title" content="Método Flowmodoro" />
     <meta
       property="og:description"
-      content="Versión web 100% local y privada de la app Android Método Flowmodoro."
+      content="Versión web de la app Android Método Flowmodoro."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -45,6 +45,13 @@
         </div>
 
         <div class="header-actions">
+          <button type="button" class="btn-header-settings" id="open-account-btn" aria-label="Entrar en tu cuenta">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21a8 8 0 0 1 16 0" />
+            </svg>
+            <span id="account-label">Entrar</span>
+          </button>
           <button
             type="button"
             class="btn-header-settings"
@@ -55,7 +62,7 @@
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
-            <span>Ajustes</span>
+            <span class="settings-label">Ajustes</span>
           </button>
         </div>
       </div>
@@ -311,7 +318,7 @@
         <div class="section-header">
           <div>
             <h1 id="stats-heading" class="page-title">Estadísticas</h1>
-            <p class="page-subtitle">Tu rendimiento real guardado localmente en este navegador</p>
+            <p class="page-subtitle">Tu rendimiento real, bloque a bloque</p>
           </div>
           <div class="segmented-bar" role="group" aria-label="Periodo de estadísticas" id="stats-period-bar">
             <button type="button" class="seg-btn" data-period="TODAY">Hoy</button>
@@ -644,7 +651,7 @@
             <h2 class="card-title">Por qué importan tus estadísticas</h2>
             <p class="prose">
               Al registrar tu duración real, calidad percibida, distracciones y lugar, descubres cuál es tu curva
-              de fatiga y cuánto dura tu concentración óptima. Todo se guarda únicamente en tu navegador con privacidad total.
+              de fatiga y cuánto dura tu concentración óptima. Todo se guarda en tu navegador y, si inicias sesión, también en tu cuenta.
             </p>
           </article>
         </div>
@@ -861,9 +868,9 @@
         </div>
 
         <div class="settings-privacy-box">
-          <strong>Modo 100% local y privado</strong>
+          <strong>Tus datos</strong>
           <p class="muted">
-            Sin cuentas, sin servidores, sin cookies de terceros ni rastreadores. Todo tu historial y preferencias se guardan únicamente en este navegador (localStorage).
+            Sin cuenta, todo se guarda únicamente en este navegador. Si inicias sesión, tu historial, etiquetas, lugares y ajustes de descanso también se guardan en tu cuenta. No hay cookies de terceros ni rastreadores.
           </p>
         </div>
 
@@ -1016,6 +1023,67 @@
         </form>
       </div>
 
+      <!-- Pantalla de inicio de sesión y registro -->
+      <div class="modal-dialog modal-screen" id="modal-auth" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title" hidden>
+        <form id="auth-form" class="auth-form" method="post" novalidate>
+          <h2 id="modal-auth-title" class="auth-title">Iniciar sesión</h2>
+          <p id="auth-notice" class="auth-notice" hidden></p>
+
+          <div class="form-field">
+            <label class="field-label" for="auth-usuario">Usuario</label>
+            <input type="text" id="auth-usuario" class="input-control" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30" aria-describedby="auth-user-hint auth-usuario-error" />
+            <p class="muted" id="auth-user-hint">De 3 a 30 caracteres: letras sin tilde, números, punto, guion o guion bajo.</p>
+            <p class="field-error" id="auth-usuario-error"></p>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="auth-clave">Contraseña</label>
+            <div class="password-field">
+              <input type="password" id="auth-clave" class="input-control" autocomplete="current-password" autocapitalize="none" spellcheck="false" aria-describedby="auth-clave-hint auth-clave-error" />
+              <button type="button" class="text-action-btn" id="auth-toggle-clave" aria-label="Mostrar contraseña">Mostrar</button>
+            </div>
+            <p class="muted" id="auth-clave-hint">De 8 a 128 caracteres.</p>
+            <p class="field-error" id="auth-clave-error"></p>
+          </div>
+
+          <p id="auth-warning" class="auth-warning"><strong>La contraseña no se puede recuperar.</strong> Si la olvidas, perderás el acceso a la cuenta. Guárdala en un lugar seguro.</p>
+
+          <div class="form-field" id="auth-register-fields">
+            <label class="field-label" for="auth-nombre">Nombre (opcional)</label>
+            <input type="text" id="auth-nombre" class="input-control" autocomplete="name" maxlength="40" aria-describedby="auth-nombre-error" />
+            <p class="field-error" id="auth-nombre-error"></p>
+          </div>
+
+          <p id="auth-error" class="field-error" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-lg btn-full" id="auth-submit">Iniciar sesión</button>
+          <p class="auth-switch"><span id="auth-switch-text">¿Aún no tienes cuenta?</span> <button type="button" class="text-action-btn" id="auth-switch">Crear cuenta</button></p>
+          <button type="button" class="btn btn-ghost btn-full" data-close-modal>Seguir sin iniciar sesión</button>
+        </form>
+      </div>
+
+      <!-- Modal Cuenta -->
+      <div class="modal-dialog" id="modal-account" role="dialog" aria-modal="true" aria-labelledby="account-name" hidden>
+        <div class="modal-head-row">
+          <h2 class="modal-title" id="account-name">Tu cuenta</h2>
+          <button type="button" class="icon-close-btn" data-close-modal aria-label="Cerrar">×</button>
+        </div>
+        <div>
+          <p class="muted" id="account-user"></p>
+          <p id="account-status" role="status"></p>
+        </div>
+        <button type="button" class="btn btn-primary btn-full" id="account-main-btn">Guardar ahora</button>
+        <button type="button" class="btn btn-outline btn-full" id="logout-btn">Cerrar sesión</button>
+        <p class="muted">Al cerrar sesión, tu historial queda guardado en este navegador, separado del resto. Si compartes el equipo, usa antes "Borrar todo" en Ajustes: también cierra la sesión.</p>
+      </div>
+
+      <!-- Modal con varias respuestas -->
+      <div class="modal-dialog" id="modal-choice" role="alertdialog" aria-modal="true" aria-labelledby="modal-choice-title" aria-describedby="modal-choice-desc" hidden>
+        <h2 id="modal-choice-title" class="modal-title"></h2>
+        <p class="modal-desc" id="modal-choice-desc"></p>
+        <div id="modal-choice-actions" class="stack-gap-sm"></div>
+        <button type="button" class="btn btn-ghost btn-full" data-close-modal>Decidir más tarde</button>
+      </div>
+
       <!-- Modal Confirmación genérica -->
       <div class="modal-dialog" id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-confirm-title" hidden>
         <h2 id="modal-confirm-title" class="modal-title">Confirmar acción</h2>
@@ -1031,6 +1099,7 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="logic.js" defer></script>
+    <script src="cuenta.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>

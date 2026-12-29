@@ -1,6 +1,6 @@
 {
   "name": "Método Flowmodoro",
-  "description": "Versión web 100% local y privada de la app Android Método Flowmodoro: cronómetro de flujo preciso, descansos proporcionales, estadísticas e historial en localStorage.",
+  "description": "Versión web de la app Android Método Flowmodoro: cronómetro de flujo preciso, descansos proporcionales, estadísticas e historial, con cuenta opcional.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

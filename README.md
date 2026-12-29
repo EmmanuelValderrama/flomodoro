@@ -1,6 +1,6 @@
 # Método Flowmodoro: versión web
 
-Versión web 100% local y privada de la app Android **Método Flowmodoro**. Es HTML, CSS y JavaScript sin librerías.
+Versión web de la app Android **Método Flowmodoro**. Es HTML, CSS y JavaScript sin librerías.
 
 ## Características
 
@@ -9,7 +9,8 @@ Versión web 100% local y privada de la app Android **Método Flowmodoro**. Es H
 - **Descansos proporcionales** (`1:4`, `1:5`, `1:6`), descanso largo sugerido tras 90 min y extensión de 2 min. Si olvidas terminar un descanso, solo se registra lo programado.
 - **Estadísticas e historial** con gráficas, calendario de 30 días, curva de fatiga, rendimiento por lugar y registro manual.
 - **Accesible:** se usa entera con teclado, funciona con lectores de pantalla y respeta la preferencia de movimiento reducido.
-- **Privacidad total:** sin servidores, cuentas, rastreadores ni CDN. Todo se guarda en `localStorage` y las fuentes van incluidas.
+- **Cuenta opcional:** sin cuenta, todo se queda en `localStorage`. Al iniciar sesión, el historial, las etiquetas, los lugares y los ajustes de descanso se guardan también en el servidor.
+- **Privacidad:** sin rastreadores ni CDN; las fuentes van incluidas. Sin cuenta no se hace ninguna petición externa.
 
 ## Archivos
 
@@ -18,11 +19,20 @@ Versión web 100% local y privada de la app Android **Método Flowmodoro**. Es H
 | `index.html` | Estructura de la página |
 | `styles.css` | Estilos y paleta |
 | `logic.js` | Cálculos puros: etapas, descansos, rachas y estadísticas |
+| `cuenta.js` | Llamadas a la API, validaciones y formato de los datos de la cuenta |
 | `app.js` | Interfaz, cronómetro y dibujo de la marea |
 | `fonts/` | Red Hat Display y Red Hat Text (licencia en `OFL.txt`) |
-| `tests/` | Pruebas de `logic.js` |
+| `tests/` | Pruebas de `logic.js` y `cuenta.js` |
 
 Los colores de las etapas están en dos sitios que deben coincidir: `:root` en `styles.css` y `STAGES` en `logic.js`.
+
+## Cuenta y sincronización
+
+- La dirección de la API está en `API_URL` (`cuenta.js`). La API solo acepta peticiones desde los orígenes que tenga permitidos: hoy, `https://emmanuelvalderrama.github.io`. Para probar el login en local o en AI Studio hay que añadir ese origen en la API.
+- `PUT /piano/progreso` guarda un único objeto de hasta 100 KB. Flowmodoro usa solo la clave `flowmodoro` y conserva las demás.
+- Al crear la cuenta se sube el historial de este navegador. Al entrar en una cuenta existente se pregunta antes de añadirlo.
+- Si otro dispositivo guardó antes, la app pregunta si unir los datos o con cuáles quedarse.
+- El token se guarda en `localStorage`; la contraseña, nunca.
 
 ## Trabajar en el proyecto
 
