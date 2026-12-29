@@ -5,7 +5,8 @@ Versión web de la app Android **Método Flowmodoro**. Es HTML, CSS y JavaScript
 ## Características
 
 - **La marea:** el agua sube una capa por cada etapa de concentración (0, 10, 20 y 40 min) y baja durante las pausas y el descanso. El reloj flota sobre ella.
-- **Cronómetro preciso** con `Date.now()`, sin desfase en segundo plano, y pantalla completa con 10 animaciones.
+- **Cronómetro preciso** con `Date.now()`, sin desfase en segundo plano, y pantalla completa.
+- **Fondos y animaciones:** 20 paisajes o la marea nocturna, combinables con 22 animaciones desde "Fondo y animación".
 - **Descansos proporcionales** (`1:4`, `1:5`, `1:6`), descanso largo sugerido tras 90 min y extensión de 2 min. Si olvidas terminar un descanso, solo se registra lo programado.
 - **Estadísticas e historial** con gráficas, calendario de 30 días, curva de fatiga, rendimiento por lugar y registro manual.
 - **Accesible:** se usa entera con teclado, funciona con lectores de pantalla y respeta la preferencia de movimiento reducido.
@@ -20,6 +21,8 @@ Versión web de la app Android **Método Flowmodoro**. Es HTML, CSS y JavaScript
 | `styles.css` | Estilos y paleta |
 | `logic.js` | Cálculos puros: etapas, descansos, rachas y estadísticas |
 | `cuenta.js` | Llamadas a la API, validaciones y formato de los datos de la cuenta |
+| `fondos.js` | Lista de fondos y animaciones de paisaje |
+| `fondos/` | Fotos y miniaturas (origen y licencia en `CREDITOS.md`) |
 | `app.js` | Interfaz, cronómetro y dibujo de la marea |
 | `fonts/` | Red Hat Display y Red Hat Text (licencia en `OFL.txt`) |
 | `tests/` | Pruebas de `logic.js` y `cuenta.js` |
@@ -40,6 +43,12 @@ Los colores de las etapas están en dos sitios que deben coincidir: `:root` en `
 - **Google AI Studio:** usa `package.json`, `vite.config.ts` y `metadata.json`. No los borres.
 - **En local:** `npm install` y `npm run dev` (puerto 3000).
 - **Pruebas:** `npm test`, no necesita instalar dependencias.
+
+## Añadir un fondo
+
+1. Guarda en `fondos/` la foto (`nombre.webp`, unos 1900 px de ancho y menos de 400 KB) y su miniatura (`nombre-mini.webp`, 320 × 200).
+2. Añade una línea en `BACKGROUNDS` (`fondos.js`) con su título y la animación que le corresponde.
+3. Anota el origen y la licencia en `fondos/CREDITOS.md`.
 
 ## Publicar en GitHub Pages
 
