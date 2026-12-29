@@ -614,7 +614,7 @@
    * ========================================================= */
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   let lastFrameTime = 0;
-  let waveClock = 0; // avanza con el oleaje y se detiene en pausa
+  let waveClock = 0; // avanza con el oleaje, más lento en pausa
   let tideLevel = 0; // nivel dibujado, que persigue suavemente al nivel real
 
   // Los dos relojes (vista normal y pantalla completa) son la misma escena con otro tamaño.
@@ -826,6 +826,11 @@
     targetCtx.restore();
   }
 
+  // La pausa cuenta como descanso y se ve igual: atardecer, coral y la misma animación.
+  function isResting() {
+    return timer.phase === "BREAK" || timer.phase === "PAUSED";
+  }
+
   // El nivel que debería tener el agua ahora mismo, de 0 a 1.
   function getTargetTideLevel() {
     if (timer.phase === "BREAK") {
@@ -833,7 +838,14 @@
       const remaining = Math.max(0, timer.breakEndWallMillis - Date.now()) / 1000;
       return start * clamp(remaining / Math.max(1, timer.breakTotalSeconds), 0, 1);
     }
-    return computeTideLevel(getElapsedFocusMillis() / 1000);
+    const focusSeconds = getElapsedFocusMillis() / 1000;
+    const level = computeTideLevel(focusSeconds);
+    if (timer.phase === "PAUSED" && timer.pauseSegmentStartWall > 0) {
+      // La pausa cuenta como descanso: la marea baja en lo que dura el descanso ganado.
+      const paused = Math.max(0, Date.now() - timer.pauseSegmentStartWall) / 1000;
+      return level * (1 - clamp(paused / Math.max(1, calculateEarnedBreakSeconds(focusSeconds, timer.breakRatioDivisor)), 0, 1));
+    }
+    return level;
   }
 
   function drawWaterBand(c, w, h, surface, amp, seed, color) {
@@ -851,7 +863,7 @@
     c.fill();
   }
 
-  function drawTide(tide, anim, isBreak) {
+  function drawTide(tide, anim, resting) {
     const w = tide.root.clientWidth;
     const h = tide.root.clientHeight;
     if (!w || !h) return;
@@ -872,8 +884,8 @@
     c.fillStyle = NIGHT_COLOR;
     c.fillRect(0, 0, w, h);
 
-    if (isBreak) {
-      // Atardecer: el coral solo aparece en el descanso.
+    if (resting) {
+      // Atardecer: el coral solo aparece en el descanso y la pausa.
       const dusk = c.createLinearGradient(0, surface - h * 0.5, 0, surface + 10);
       dusk.addColorStop(0, "rgba(255, 155, 122, 0)");
       dusk.addColorStop(1, "rgba(255, 155, 122, 0.3)");
@@ -883,11 +895,11 @@
 
     const readoutCenter = surface - gap - readoutH / 2;
     c.globalAlpha = 0.5;
-    renderAnimationScene(c, w, h, w / 2, readoutCenter, Math.max(170, Math.min(w, h) * 0.36), waveClock, anim, isBreak, true);
+    renderAnimationScene(c, w, h, w / 2, readoutCenter, Math.max(170, Math.min(w, h) * 0.36), waveClock, anim, resting, true);
     c.globalAlpha = 1;
 
     // De la capa más alta a la más profunda; cada una tapa a la anterior.
-    drawWaterBand(c, w, h, surface - 5, 6, 2.4, isBreak ? "rgba(255, 155, 122, 0.55)" : "rgba(232, 243, 241, 0.28)");
+    drawWaterBand(c, w, h, surface - 5, 6, 2.4, resting ? "rgba(255, 155, 122, 0.55)" : "rgba(232, 243, 241, 0.28)");
     const topBand = Math.min(3, Math.floor(tideLevel * 4 + 1e-6));
     for (let i = topBand; i >= 0; i--) {
       const isSurface = i === topBand;
@@ -917,19 +929,19 @@
 
   function drawFlowAnimation(timestamp) {
     const reduced = reducedMotionQuery.matches;
-    const isBreak = timer.phase === "BREAK";
+    const resting = isResting();
     const dt = lastFrameTime ? Math.min(0.1, (timestamp - lastFrameTime) / 1000) : 0;
     lastFrameTime = timestamp;
-    if (!reduced && timer.phase !== "PAUSED") waveClock += dt * (timer.phase === "IDLE" ? 0.5 : 1);
+    if (!reduced) waveClock += dt * (timer.phase === "IDLE" || timer.phase === "PAUSED" ? 0.5 : 1);
 
     const target = getTargetTideLevel();
     tideLevel = reduced || Math.abs(target - tideLevel) < 0.0005
       ? target
       : tideLevel + (target - tideLevel) * Math.min(1, dt * 3);
 
-    const anim = resolveAnimation(prefs.timerAnimation, isBreak, timer.category, timer.subTag);
+    const anim = resolveAnimation(prefs.timerAnimation, resting, timer.category, timer.subTag);
     const visible = needsTideDraw();
-    if (visible) drawTide(isFocusOverlayVisible() ? overlayTide : viewTide, anim, isBreak);
+    if (visible) drawTide(isFocusOverlayVisible() ? overlayTide : viewTide, anim, resting);
     animFrameId = visible && !reduced ? window.requestAnimationFrame(drawFlowAnimation) : null;
   }
 
@@ -974,7 +986,7 @@
 
     if (showOverlay) {
       const catLabel = getCategory(timer.category).label;
-      const anim = resolveAnimation(prefs.timerAnimation, false, timer.category, timer.subTag);
+      const anim = resolveAnimation(prefs.timerAnimation, isResting(), timer.category, timer.subTag);
       document.getElementById("focus-phase-text").textContent = timer.phase === "PAUSED" ? "Pausado" : "En estado de flujo";
       document.getElementById("focus-task-title").textContent = (timer.taskTitle || "").trim() || "Sesión de concentración";
       document.getElementById("focus-meta-text").textContent = `${catLabel}, ${timer.subTag || "General"}`;
@@ -982,8 +994,8 @@
         anim.title;
 
       const isPaused = timer.phase === "PAUSED";
-      document.getElementById("focus-pause-icon").hidden = isPaused;
-      document.getElementById("focus-resume-icon").hidden = !isPaused;
+      document.getElementById("focus-pause-icon").toggleAttribute("hidden", isPaused);
+      document.getElementById("focus-resume-icon").toggleAttribute("hidden", !isPaused);
       document.getElementById("focus-pause-caption").textContent = isPaused ? "Seguir" : "Pausa";
       document.getElementById("focus-pause-resume-btn").setAttribute("aria-label", isPaused ? "Reanudar flujo" : "Pausar flujo");
       document.getElementById("focus-distraction-caption").textContent =
@@ -1272,7 +1284,7 @@
     if (reducedMotionQuery.matches) ensureCanvasLoop();
 
     const isBreak = timer.phase === "BREAK";
-    viewTide.root.classList.toggle("is-break", isBreak);
+    [viewTide, overlayTide].forEach((tide) => tide.root.classList.toggle("is-break", isResting()));
 
     if (isBreak) {
       const rem = getBreakRemainingSeconds();
@@ -1369,7 +1381,7 @@
     const phaseText = phaseMap[timer.phase] || "Listo para fluir";
     document.getElementById("dial-phase-label").textContent = phaseText;
     // Animation label
-    const resolvedAnim = resolveAnimation(prefs.timerAnimation, isBreak, timer.category, timer.subTag);
+    const resolvedAnim = resolveAnimation(prefs.timerAnimation, isResting(), timer.category, timer.subTag);
     document.getElementById("dial-animation-label").textContent =
       resolvedAnim.title;
 
@@ -1425,13 +1437,13 @@
     const pauseCaption = document.getElementById("pause-resume-caption");
     const pauseBtn = document.getElementById("pause-resume-btn");
     if (timer.phase === "PAUSED") {
-      pauseIcon.hidden = true;
-      resumeIcon.hidden = false;
+      pauseIcon.toggleAttribute("hidden", true);
+      resumeIcon.toggleAttribute("hidden", false);
       pauseCaption.textContent = "Seguir";
       pauseBtn.setAttribute("aria-label", "Reanudar flujo");
     } else {
-      pauseIcon.hidden = false;
-      resumeIcon.hidden = true;
+      pauseIcon.toggleAttribute("hidden", false);
+      resumeIcon.toggleAttribute("hidden", true);
       pauseCaption.textContent = "Pausa";
       pauseBtn.setAttribute("aria-label", "Pausar flujo");
     }
