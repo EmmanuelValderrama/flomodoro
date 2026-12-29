@@ -20,9 +20,12 @@
   const {
     ApiError, api, validateUser, validatePassword, validateName, pickPrefs, encodeData, decodeData, mergeData, fingerprint,
   } = globalThis.FlowCloud;
+  const { BACKGROUNDS, AMBIENTS, drawAmbient } = globalThis.FlowScenes;
 
   const ANIMATIONS = [
-    { id: "AUTO", title: "Automática", subtitle: "Según categoría, etiqueta o descanso" },
+    { id: "AUTO", title: "Automática", subtitle: "La que mejor va con tu fondo" },
+    { id: "NONE", title: "Ninguna", subtitle: "Solo el fondo y la marea" },
+    ...AMBIENTS,
     { id: "ORBITAL", title: "Órbita Astral", subtitle: "Estudio, Ciencias" },
     { id: "BREATHING_AURORA", title: "Aura Respirar", subtitle: "Calma, Descanso" },
     { id: "LIQUID_WAVES", title: "Marea de Luz", subtitle: "Lectura, Redacción" },
@@ -61,9 +64,16 @@
     return `id_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
   }
 
+  function getBackground() {
+    return BACKGROUNDS.find((b) => b.id === prefs.background) || null;
+  }
+
+  // Automática: con foto, la animación de ese paisaje; sin ella, según categoría, etiqueta o descanso.
   function resolveAnimation(selectedId, isBreak, categoryRaw, subTag) {
     const found = ANIMATIONS.find((a) => a.id !== "AUTO" && a.id === selectedId);
     if (found) return found;
+    const background = getBackground();
+    if (background) return ANIMATIONS.find((a) => a.id === background.anim);
     if (isBreak) return ANIMATIONS.find((a) => a.id === "BREATHING_AURORA");
     const tag = String(subTag || "").toLowerCase();
     const pick = (id) => ANIMATIONS.find((a) => a.id === id);
@@ -93,6 +103,7 @@
       customTags: [],
       dismissedTags: [],
       timerAnimation: "AUTO",
+      background: "MAREA",
       lastLocation: "",
       savedLocations: [],
       dismissedLocations: [],
@@ -627,6 +638,7 @@
       marks: document.getElementById(marksId),
       readout: document.getElementById(readoutId),
       controls: document.getElementById(controlsId),
+      photo: canvas.previousElementSibling,
       stageIndex: -1,
     };
     tide.marks.innerHTML = STAGES.map((st) => `<li class="tide-mark" data-stage="${st.stepNumber}">${escapeHtml(st.shortLabel)}</li>`).join("");
@@ -863,6 +875,47 @@
     c.fill();
   }
 
+  // Sombra suave que acompaña al reloj para que se lea sobre cualquier foto.
+  function drawReadoutShade(c, w, centerY, height) {
+    const rx = Math.min(w * 0.75, 520);
+    const ry = height * 1.05;
+    c.save();
+    c.translate(w / 2, centerY);
+    c.scale(1, ry / rx);
+    const shade = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+    shade.addColorStop(0, "rgba(9, 16, 38, 0.66)");
+    shade.addColorStop(0.45, "rgba(9, 16, 38, 0.54)");
+    shade.addColorStop(1, "rgba(9, 16, 38, 0)");
+    c.fillStyle = shade;
+    c.fillRect(-rx, -rx, rx * 2, rx * 2);
+    c.restore();
+  }
+
+  // Pone la foto elegida detrás del agua; si no carga, se queda la noche.
+  function renderBackground() {
+    const background = getBackground();
+    [viewTide, overlayTide].forEach((tide) => {
+      const id = background ? background.id : "";
+      if (tide.photo.dataset.background === id) return;
+      tide.photo.dataset.background = id;
+      tide.root.classList.remove("has-photo");
+      if (!background) return;
+      const image = new Image();
+      image.onload = () => {
+        if (tide.photo.dataset.background !== id) return;
+        tide.photo.style.backgroundImage = `url("${background.file}")`;
+        tide.photo.style.backgroundPosition = background.position || "50% 50%";
+        tide.root.classList.add("has-photo");
+        ensureCanvasLoop();
+      };
+      image.onerror = () => {
+        if (tide.photo.dataset.background !== id) return;
+        delete tide.photo.dataset.background;
+      };
+      image.src = background.file;
+    });
+  }
+
   function drawTide(tide, anim, resting) {
     const w = tide.root.clientWidth;
     const h = tide.root.clientHeight;
@@ -881,8 +934,8 @@
     const surface = h - seabed - tideLevel * range;
 
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = NIGHT_COLOR;
-    c.fillRect(0, 0, w, h);
+    c.clearRect(0, 0, w, h); // detrás está la noche o la foto (.tide-photo)
+    const hasPhoto = tide.root.classList.contains("has-photo");
 
     if (resting) {
       // Atardecer: el coral solo aparece en el descanso y la pausa.
@@ -894,6 +947,8 @@
     }
 
     const readoutCenter = surface - gap - readoutH / 2;
+    drawAmbient(c, w, h, waveClock, anim.id);
+    if (hasPhoto) drawReadoutShade(c, w, readoutCenter, readoutH);
     c.globalAlpha = 0.5;
     renderAnimationScene(c, w, h, w / 2, readoutCenter, Math.max(170, Math.min(w, h) * 0.36), waveClock, anim, resting, true);
     c.globalAlpha = 1;
@@ -986,12 +1041,9 @@
 
     if (showOverlay) {
       const catLabel = getCategory(timer.category).label;
-      const anim = resolveAnimation(prefs.timerAnimation, isResting(), timer.category, timer.subTag);
       document.getElementById("focus-phase-text").textContent = timer.phase === "PAUSED" ? "Pausado" : "En estado de flujo";
       document.getElementById("focus-task-title").textContent = (timer.taskTitle || "").trim() || "Sesión de concentración";
       document.getElementById("focus-meta-text").textContent = `${catLabel}, ${timer.subTag || "General"}`;
-      document.getElementById("focus-animation-label").textContent =
-        anim.title;
 
       const isPaused = timer.phase === "PAUSED";
       document.getElementById("focus-pause-icon").toggleAttribute("hidden", isPaused);
@@ -1357,6 +1409,7 @@
   }
 
   function renderTimerView() {
+    renderBackground();
     const activeLayout = document.getElementById("timer-active-layout");
     const reflectionLayout = document.getElementById("reflection-layout");
 
@@ -1380,10 +1433,6 @@
     };
     const phaseText = phaseMap[timer.phase] || "Listo para fluir";
     document.getElementById("dial-phase-label").textContent = phaseText;
-    // Animation label
-    const resolvedAnim = resolveAnimation(prefs.timerAnimation, isResting(), timer.category, timer.subTag);
-    document.getElementById("dial-animation-label").textContent =
-      resolvedAnim.title;
 
     // Streak
     const streakEl = document.getElementById("dial-streak-label");
@@ -2168,22 +2217,46 @@
     }
   }
 
-  function renderAnimationPicker() {
-    const grid = document.getElementById("animation-picker-grid");
-    renderKeepingFocus(grid, ANIMATIONS.map((a) => `
-      <button type="button" class="animation-option ${prefs.timerAnimation === a.id ? "is-active" : ""}" aria-pressed="${prefs.timerAnimation === a.id}" data-pick-anim="${a.id}">
-        <strong>${escapeHtml(a.title)}</strong>
-        <span>${escapeHtml(a.subtitle)}</span>
+  function renderScenePicker() {
+    const options = [{ id: "MAREA", title: "Marea nocturna" }, ...BACKGROUNDS];
+    const selected = getBackground()?.id || "MAREA";
+    const backgrounds = document.getElementById("background-picker-grid");
+    renderKeepingFocus(backgrounds, options.map((b) => `
+      <button type="button" class="background-option ${selected === b.id ? "is-active" : ""}" aria-pressed="${selected === b.id}" data-pick-background="${b.id}">
+        ${b.thumb ? `<img src="${b.thumb}" alt="" width="320" height="200" />` : `<span class="background-tide" aria-hidden="true"></span>`}
+        <span>${escapeHtml(b.title)}</span>
       </button>
     `).join(""));
-    grid.querySelectorAll("[data-pick-anim]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        prefs.timerAnimation = btn.dataset.pickAnim;
-        persistPrefs();
-        renderAnimationPicker();
-        renderTimerView();
-      });
+    backgrounds.querySelectorAll("[data-pick-background]").forEach((btn) => {
+      btn.addEventListener("click", () => pickScene({ background: btn.dataset.pickBackground }));
     });
+
+    const animations = document.getElementById("animation-picker-grid");
+    renderKeepingFocus(animations, ANIMATIONS.map((a) => {
+      const active = prefs.timerAnimation === a.id;
+      const auto = resolveAnimation("AUTO", isResting(), timer.category, timer.subTag);
+      return `
+      <button type="button" class="animation-option ${active ? "is-active" : ""}" aria-pressed="${active}" data-pick-anim="${a.id}">
+        <strong>${escapeHtml(a.title)}</strong>
+        <span>${escapeHtml(a.id === "AUTO" ? `Ahora: ${auto.title}` : a.subtitle)}</span>
+      </button>`;
+    }).join(""));
+    animations.querySelectorAll("[data-pick-anim]").forEach((btn) => {
+      btn.addEventListener("click", () => pickScene({ timerAnimation: btn.dataset.pickAnim }));
+    });
+  }
+
+  function pickScene(change) {
+    Object.assign(prefs, change);
+    persistPrefs();
+    renderScenePicker();
+    renderTimerView();
+    ensureCanvasLoop();
+  }
+
+  function openScenePicker() {
+    renderScenePicker();
+    openModal("modal-animation");
   }
 
   /* =========================================================
@@ -2263,10 +2336,7 @@
     document.getElementById("focus-minimize-btn").addEventListener("click", () => {
       minimizeOverlay();
     });
-    document.getElementById("focus-animation-btn").addEventListener("click", () => {
-      renderAnimationPicker();
-      openModal("modal-animation");
-    });
+    document.getElementById("focus-animation-btn").addEventListener("click", openScenePicker);
     document.getElementById("focus-pause-resume-btn").addEventListener("click", () => {
       if (timer.phase === "FLOWING") pauseFlow();
       else if (timer.phase === "PAUSED") resumeFlow();
@@ -2440,10 +2510,7 @@
     });
 
     // Animation picker modal
-    document.getElementById("open-animation-picker-btn").addEventListener("click", () => {
-      renderAnimationPicker();
-      openModal("modal-animation");
-    });
+    document.getElementById("open-animation-picker-btn").addEventListener("click", openScenePicker);
 
     // Settings modal
     document.getElementById("open-settings-btn").addEventListener("click", () => {
@@ -2476,6 +2543,7 @@
       prefs.soundOnBreakEnd = Boolean(e.target.checked);
       persistPrefs();
     });
+    document.getElementById("settings-scene-btn").addEventListener("click", openScenePicker);
     document.getElementById("test-feedback-btn").addEventListener("click", () => {
       triggerBreakFinishedAlert(true);
     });

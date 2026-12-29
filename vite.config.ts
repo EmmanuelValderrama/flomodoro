@@ -8,13 +8,13 @@ export default defineConfig({
   base: './',
   plugins: [
     {
-      // app.js, logic.js y cuenta.js son scripts clásicos: Vite no los empaqueta, así que se copian tal cual.
+      // Los scripts clásicos y las fotos no pasan por el empaquetado de Vite: se copian tal cual.
       name: 'copy-classic-scripts',
       apply: 'build',
       closeBundle(error?: Error): void {
         if (error) return;
-        for (const file of ['logic.js', 'cuenta.js', 'app.js']) {
-          fs.cpSync(path.resolve(root, file), path.resolve(root, 'dist', file), {force: true});
+        for (const file of ['logic.js', 'cuenta.js', 'fondos.js', 'app.js', 'fondos']) {
+          fs.cpSync(path.resolve(root, file), path.resolve(root, 'dist', file), {force: true, recursive: true});
         }
       },
     },
