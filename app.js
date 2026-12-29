@@ -2,7 +2,7 @@
   "use strict";
 
   /* =========================================================
-   * 1. CONSTANTES Y REGLAS EXACTAS DEL REPOSITORIO ANDROID
+   * 1. CONSTANTES (los cálculos viven en logic.js)
    * ========================================================= */
   const STORAGE_KEYS = {
     SESSIONS: "flowmodoro_sessions_v1",
@@ -10,69 +10,36 @@
     TIMER: "flowmodoro_active_timer_v1",
   };
 
-  const FLOW_CONSTANTS = {
-    DEFAULT_BREAK_RATIO_DIVISOR: 5,
-    MIN_BREAK_RATIO_DIVISOR: 3,
-    MAX_BREAK_RATIO_DIVISOR: 8,
-    MIN_BREAK_SECONDS: 30,
-    LONG_BREAK_SECONDS: 1200, // 20 min
-    LONG_BREAK_SUGGESTION_STREAK_SECONDS: 5400, // 90 min
-    STREAK_RESET_BREAK_SECONDS: 900, // 15 min
-    BREAK_EXTENSION_SECONDS: 120, // +2 min
-    STAGE_WARM_UP_START_SECONDS: 600, // 10 min
-    STAGE_FLOW_START_SECONDS: 1200, // 20 min
-    STAGE_DEEP_FLOW_START_SECONDS: 2400, // 40 min
-    DAY_MILLIS: 86400000,
-    RING_CIRCUMFERENCE: 2 * Math.PI * 142,
-  };
-
-  const CATEGORIES = {
-    STUDY: {
-      raw: "STUDY",
-      label: "Estudio",
-      defaultTags: ["General", "Lectura", "Práctica", "Repaso", "Idiomas", "Examen"],
-    },
-    WORK: {
-      raw: "WORK",
-      label: "Trabajo",
-      defaultTags: ["General", "Código", "Diseño", "Redacción", "Análisis", "Planificación"],
-    },
-  };
-
-  const DEFAULT_LOCATIONS = ["Casa", "Biblioteca", "Cafetería", "Oficina", "Universidad"];
-  const MAX_LOCATION_LENGTH = 40;
-  const MAX_TAG_LENGTH = 24;
-
-  const STAGES = [
-    { id: "STRUGGLE", stepNumber: 1, title: "Arranque", shortLabel: "Arranque", startSeconds: 0, endSeconds: 600, range: "0–10m" },
-    { id: "WARM_UP", stepNumber: 2, title: "Calentamiento", shortLabel: "Calentamiento", startSeconds: 600, endSeconds: 1200, range: "10–20m" },
-    { id: "FLOW", stepNumber: 3, title: "Flujo", shortLabel: "Flujo", startSeconds: 1200, endSeconds: 2400, range: "20–40m" },
-    { id: "DEEP_FLOW", stepNumber: 4, title: "Flujo Profundo", shortLabel: "Profundo", startSeconds: 2400, endSeconds: null, range: "40m+" },
-  ];
+  const {
+    FLOW_CONSTANTS, CATEGORIES, DEFAULT_LOCATIONS, MAX_LOCATION_LENGTH, MAX_TAG_LENGTH, STAGES,
+    clamp, startOfDayMillis, formatTimer, formatDurationHuman, getCategory,
+    computeFlowStage, computeTideLevel, calculateEarnedBreakSeconds, recordedBreakSeconds, computeStats,
+  } = globalThis.FlowLogic;
 
   const ANIMATIONS = [
-    { id: "AUTO", title: "Automático", subtitle: "Según categoría, etiqueta o descanso" },
-    { id: "ORBITAL", title: "Órbita Astral", subtitle: "Estudio · Ciencias" },
-    { id: "BREATHING_AURORA", title: "Aura Respirar", subtitle: "Calma · Descanso" },
-    { id: "LIQUID_WAVES", title: "Marea de Luz", subtitle: "Lectura · Redacción" },
-    { id: "STAR_RAIN", title: "Lluvia Estelar", subtitle: "Repaso · Noche" },
-    { id: "RADAR_SWEEP", title: "Radar de Flujo", subtitle: "Trabajo · Análisis" },
-    { id: "SACRED_LOTUS", title: "Mandala Lotus", subtitle: "Diseño · Creatividad" },
-    { id: "EQUALIZER_PULSE", title: "Pulso Rítmico", subtitle: "Código · Ingeniería" },
-    { id: "FIREFLIES", title: "Luciérnagas", subtitle: "Idiomas · Memoria" },
-    { id: "DNA_HELIX", title: "Hélice Dual", subtitle: "Práctica · Lógica" },
-    { id: "PENDULUM_ARC", title: "Reloj Cósmico", subtitle: "Examen · Enfoque" },
+    { id: "AUTO", title: "Automática", subtitle: "Según categoría, etiqueta o descanso" },
+    { id: "ORBITAL", title: "Órbita Astral", subtitle: "Estudio, Ciencias" },
+    { id: "BREATHING_AURORA", title: "Aura Respirar", subtitle: "Calma, Descanso" },
+    { id: "LIQUID_WAVES", title: "Marea de Luz", subtitle: "Lectura, Redacción" },
+    { id: "STAR_RAIN", title: "Lluvia Estelar", subtitle: "Repaso, Noche" },
+    { id: "RADAR_SWEEP", title: "Radar de Flujo", subtitle: "Trabajo, Análisis" },
+    { id: "SACRED_LOTUS", title: "Mandala Lotus", subtitle: "Diseño, Creatividad" },
+    { id: "EQUALIZER_PULSE", title: "Pulso Rítmico", subtitle: "Código, Ingeniería" },
+    { id: "FIREFLIES", title: "Luciérnagas", subtitle: "Idiomas, Memoria" },
+    { id: "DNA_HELIX", title: "Hélice Dual", subtitle: "Práctica, Lógica" },
+    { id: "PENDULUM_ARC", title: "Reloj Cósmico", subtitle: "Examen, Enfoque" },
   ];
 
-  const DONUT_COLORS = ["#2DD4BF", "#FBBF77", "#5EEAD4", "#F87171", "#94B3B8", "#1C4B56"];
+  const STUDY_COLOR = "#63D2B4";
+  const WORK_COLOR = "#8DB8F0";
+  const NIGHT_COLOR = "#101B3B";
+  const DEEP_COLOR = "#1A3160";
+  const FOAM_COLOR = "#E8F3F1";
+  const DONUT_COLORS = ["#63D2B4", "#8DB8F0", "#2F93BD", "#D9C7F0", "#4A7DC0", "#A9B9D6"];
 
   /* =========================================================
    * 2. UTILIDADES SEGURAS Y FORMATEO
    * ========================================================= */
-  function clamp(val, min, max) {
-    return Math.min(max, Math.max(min, val));
-  }
-
   function escapeHtml(value) {
     return String(value ?? "")
       .replace(/&/g, "&amp;")
@@ -87,47 +54,6 @@
       return crypto.randomUUID();
     }
     return `id_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-  }
-
-  function startOfDayMillis(ms) {
-    const d = new Date(ms);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime();
-  }
-
-  function formatTimer(totalSeconds) {
-    const safe = Math.max(0, Math.floor(totalSeconds));
-    const hours = Math.floor(safe / 3600);
-    const minutes = Math.floor((safe % 3600) / 60);
-    const seconds = safe % 60;
-    const mm = String(minutes).padStart(2, "0");
-    const ss = String(seconds).padStart(2, "0");
-    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
-  }
-
-  function formatDurationHuman(totalSeconds) {
-    const safe = Math.max(0, Math.floor(totalSeconds));
-    const totalMinutes = Math.floor(safe / 60);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    if (safe < 60) return `${safe}s`;
-    if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
-    if (hours > 0) return `${hours}h`;
-    return `${minutes}m`;
-  }
-
-  function formatDateTimeShort(ms) {
-    const months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-    const d = new Date(ms);
-    const day = String(d.getDate()).padStart(2, "0");
-    const mon = months[d.getMonth()];
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    return `${day} ${mon} · ${hh}:${mm}`;
-  }
-
-  function getCategory(raw) {
-    return raw === "WORK" ? CATEGORIES.WORK : CATEGORIES.STUDY;
   }
 
   function resolveAnimation(selectedId, isBreak, categoryRaw, subTag) {
@@ -146,474 +72,6 @@
     if (tag.includes("repaso")) return pick("STAR_RAIN");
     if (categoryRaw === "WORK") return pick("RADAR_SWEEP");
     return pick("ORBITAL");
-  }
-
-  /* =========================================================
-   * 3. LÓGICA FLOWMODORO (FlowCalculator + FlowInsightsCalculator)
-   * ========================================================= */
-  function computeFlowStage(elapsedSeconds) {
-    const safe = Math.max(0, elapsedSeconds);
-    const w = FLOW_CONSTANTS.STAGE_WARM_UP_START_SECONDS;
-    const f = FLOW_CONSTANTS.STAGE_FLOW_START_SECONDS;
-    const d = FLOW_CONSTANTS.STAGE_DEEP_FLOW_START_SECONDS;
-
-    let stageIndex = 0;
-    if (safe >= d) stageIndex = 3;
-    else if (safe >= f) stageIndex = 2;
-    else if (safe >= w) stageIndex = 1;
-
-    const currentStage = STAGES[stageIndex];
-    const nextStage = stageIndex < 3 ? STAGES[stageIndex + 1] : null;
-
-    let stageProgress = 1;
-    if (stageIndex === 0) stageProgress = safe / w;
-    else if (stageIndex === 1) stageProgress = (safe - w) / (f - w);
-    else if (stageIndex === 2) stageProgress = (safe - f) / (d - f);
-    stageProgress = clamp(stageProgress, 0, 1);
-
-    let timelineProgress = 1;
-    if (safe <= w) timelineProgress = (safe / w) * (1 / 3);
-    else if (safe <= f) timelineProgress = (1 / 3) + ((safe - w) / (f - w)) * (1 / 3);
-    else if (safe <= d) timelineProgress = (2 / 3) + ((safe - f) / (d - f)) * (1 / 3);
-    timelineProgress = clamp(timelineProgress, 0, 1);
-
-    const secondsToNextStage = currentStage.endSeconds !== null ? Math.max(0, currentStage.endSeconds - safe) : 0;
-
-    return {
-      currentStage,
-      stageProgress,
-      stagePercent: clamp(Math.floor(stageProgress * 100), 0, 100),
-      timelineProgress,
-      nextStage,
-      secondsToNextStage,
-    };
-  }
-
-  function calculateEarnedBreakSeconds(focusSeconds, divisor) {
-    if (focusSeconds <= 0) return 0;
-    const safeDivisor = clamp(Number(divisor) || FLOW_CONSTANTS.DEFAULT_BREAK_RATIO_DIVISOR, FLOW_CONSTANTS.MIN_BREAK_RATIO_DIVISOR, FLOW_CONSTANTS.MAX_BREAK_RATIO_DIVISOR);
-    return Math.max(FLOW_CONSTANTS.MIN_BREAK_SECONDS, Math.round(focusSeconds / safeDivisor));
-  }
-
-  function computeLocationInsights(sessions) {
-    const withLoc = sessions.filter((s) => (s.location || "").trim().length > 0);
-    if (!withLoc.length) return [];
-
-    const groups = new Map();
-    for (const s of withLoc) {
-      const key = s.location.trim().toLowerCase();
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(s);
-    }
-
-    const result = [];
-    for (const group of groups.values()) {
-      const nameCounts = new Map();
-      for (const s of group) {
-        const clean = s.location.trim();
-        nameCounts.set(clean, (nameCounts.get(clean) || 0) + 1);
-      }
-      let displayLocation = group[0].location.trim();
-      let maxCount = -1;
-      for (const [name, cnt] of nameCounts.entries()) {
-        if (cnt > maxCount) {
-          maxCount = cnt;
-          displayLocation = name;
-        }
-      }
-
-      const totalSeconds = group.reduce((acc, s) => acc + s.focusSeconds, 0);
-      const totalMinutes = Math.floor(totalSeconds / 60);
-      const avgMinutes = Math.floor((totalSeconds / group.length) / 60);
-      const avgQuality = group.reduce((acc, s) => acc + s.focusQuality, 0) / group.length;
-      const totalDistractions = group.reduce((acc, s) => acc + s.distractionCount, 0);
-      const distractionsPerHour = totalSeconds >= 60 ? totalDistractions / (totalSeconds / 3600) : 0;
-      const flow20PlusCount = group.filter((s) => {
-        const st = computeFlowStage(s.focusSeconds).currentStage.id;
-        return st === "FLOW" || st === "DEEP_FLOW";
-      }).length;
-      const flow20PlusPercent = Math.round((flow20PlusCount * 100) / group.length);
-
-      // Exact composite score from FlowInsightsCalculator.kt
-      const qualityComponent = clamp(avgQuality / 5, 0, 1) * 45;
-      const durationComponent = clamp(avgMinutes / 45, 0, 1) * 30;
-      const flowComponent = (flow20PlusPercent / 100) * 15;
-      const cleanComponent = (1 - clamp(distractionsPerHour / 4, 0, 1)) * 10;
-      const productivityScore = clamp(Math.round(qualityComponent + durationComponent + flowComponent + cleanComponent), 1, 100);
-
-      result.push({
-        location: displayLocation,
-        sessionCount: group.length,
-        totalMinutes,
-        avgFocusMinutes: avgMinutes,
-        avgQuality,
-        distractionsPerHour,
-        flow20PlusPercent,
-        productivityScore,
-      });
-    }
-
-    return result.sort((a, b) =>
-      b.productivityScore - a.productivityScore ||
-      b.totalMinutes - a.totalMinutes ||
-      b.sessionCount - a.sessionCount
-    );
-  }
-
-  function buildHourlyRhythm(sessions) {
-    const defs = [
-      { label: "Madrug.", range: "0–6h", start: 0, end: 5 },
-      { label: "Mañana", range: "6–10h", start: 6, end: 9 },
-      { label: "Mediodía", range: "10–14h", start: 10, end: 13 },
-      { label: "Tarde", range: "14–18h", start: 14, end: 17 },
-      { label: "Noche", range: "18–22h", start: 18, end: 21 },
-      { label: "Trasn.", range: "22–24h", start: 22, end: 23 },
-    ];
-    return defs.map((def) => {
-      const group = sessions.filter((s) => {
-        const h = new Date(s.startedAtMillis).getHours();
-        return h >= def.start && h <= def.end;
-      });
-      const totalMinutes = Math.floor(group.reduce((acc, s) => acc + s.focusSeconds, 0) / 60);
-      const avgQuality = group.length ? group.reduce((acc, s) => acc + s.focusQuality, 0) / group.length : 0;
-      return {
-        label: def.label,
-        rangeLabel: def.range,
-        totalMinutes,
-        avgQuality,
-        sessionCount: group.length,
-      };
-    });
-  }
-
-  function buildSessionTrend(sessions, limit = 14) {
-    if (!sessions.length) return [];
-    return [...sessions]
-      .sort((a, b) => a.endedAtMillis - b.endedAtMillis)
-      .slice(-limit)
-      .map((s, idx) => ({
-        indexLabel: `#${idx + 1}`,
-        taskTitle: s.taskTitle || `${getCategory(s.category).label} · ${s.subTag}`,
-        location: (s.location || "").trim() || "Sin lugar",
-        focusMinutes: Math.max(1, Math.floor(s.focusSeconds / 60)),
-        focusQuality: clamp(s.focusQuality, 1, 5),
-        stage: computeFlowStage(s.focusSeconds).currentStage,
-      }));
-  }
-
-  function buildShareSlices(sessions, keySelector, maxSlices = 5) {
-    if (!sessions.length) return [];
-    const totalSecs = Math.max(1, sessions.reduce((acc, s) => acc + s.focusSeconds, 0));
-    const map = new Map();
-    for (const s of sessions) {
-      const key = (keySelector(s) || "").trim() || "Sin especificar";
-      const prev = map.get(key) || { label: key, secs: 0, count: 0 };
-      prev.secs += s.focusSeconds;
-      prev.count += 1;
-      map.set(key, prev);
-    }
-    const sorted = [...map.values()].sort((a, b) => b.secs - a.secs);
-    const top = sorted.slice(0, maxSlices);
-    const rest = sorted.slice(maxSlices);
-    if (rest.length) {
-      top.push({
-        label: "Otros",
-        secs: rest.reduce((acc, r) => acc + r.secs, 0),
-        count: rest.reduce((acc, r) => acc + r.count, 0),
-      });
-    }
-    return top.map((item) => ({
-      label: item.label,
-      totalMinutes: Math.floor(item.secs / 60),
-      percent: Math.round((item.secs / totalSecs) * 100),
-      sessionCount: item.count,
-    }));
-  }
-
-  function computeStreakDays(sessions, nowMillis) {
-    if (!sessions.length) return 0;
-    const activeDays = new Set(sessions.map((s) => startOfDayMillis(s.endedAtMillis)));
-    const todayStart = startOfDayMillis(nowMillis);
-    let cursor = todayStart;
-    if (!activeDays.has(todayStart)) {
-      const yesterdayStart = startOfDayMillis(nowMillis - FLOW_CONSTANTS.DAY_MILLIS);
-      if (!activeDays.has(yesterdayStart)) return 0;
-      cursor = yesterdayStart;
-    }
-    let streak = 0;
-    while (activeDays.has(cursor)) {
-      streak++;
-      cursor = startOfDayMillis(cursor - FLOW_CONSTANTS.DAY_MILLIS);
-    }
-    return streak;
-  }
-
-  function computeLongestStreakDays(sessions) {
-    if (!sessions.length) return 0;
-    const sortedDays = [...new Set(sessions.map((s) => startOfDayMillis(s.endedAtMillis)))].sort((a, b) => a - b);
-    let best = 1;
-    let current = 1;
-    for (let i = 1; i < sortedDays.length; i++) {
-      const expectedNext = startOfDayMillis(sortedDays[i - 1] + FLOW_CONSTANTS.DAY_MILLIS + 3600000);
-      if (sortedDays[i] === expectedNext) {
-        current++;
-        if (current > best) best = current;
-      } else {
-        current = 1;
-      }
-    }
-    return best;
-  }
-
-  function computeStats(allSessions, period, dailyGoalMinutes, breakRatioDivisor) {
-    const nowMillis = Date.now();
-    const startOfToday = startOfDayMillis(nowMillis);
-    const todayFocusSeconds = allSessions
-      .filter((s) => s.endedAtMillis >= startOfToday)
-      .reduce((acc, s) => acc + s.focusSeconds, 0);
-
-    let periodStart = -Infinity;
-    if (period === "TODAY") periodStart = startOfToday;
-    else if (period === "WEEK") periodStart = startOfDayMillis(nowMillis - 6 * FLOW_CONSTANTS.DAY_MILLIS);
-    else if (period === "MONTH") periodStart = startOfDayMillis(nowMillis - 29 * FLOW_CONSTANTS.DAY_MILLIS);
-
-    const filtered = allSessions.filter((s) => s.endedAtMillis >= periodStart);
-    const totalFocusSeconds = filtered.reduce((acc, s) => acc + s.focusSeconds, 0);
-    const totalBreakSeconds = filtered.reduce((acc, s) => acc + s.actualBreakSeconds, 0);
-    const totalEarnedBreakSeconds = filtered.reduce((acc, s) => acc + s.earnedBreakSeconds, 0);
-    const breakAdherencePercent = totalEarnedBreakSeconds > 0
-      ? clamp(Math.floor((totalBreakSeconds / totalEarnedBreakSeconds) * 100), 0, 999)
-      : 0;
-
-    const studyList = filtered.filter((s) => s.category === "STUDY");
-    const workList = filtered.filter((s) => s.category === "WORK");
-    const avgSessionFocusSeconds = filtered.length ? Math.floor(totalFocusSeconds / filtered.length) : 0;
-    const longestSessionSeconds = filtered.reduce((max, s) => Math.max(max, s.focusSeconds), 0);
-    const avgFocusQuality = filtered.length
-      ? filtered.reduce((acc, s) => acc + s.focusQuality, 0) / filtered.length
-      : 0;
-    const totalDistractions = filtered.reduce((acc, s) => acc + s.distractionCount, 0);
-    const distractionsPerHour = totalFocusSeconds >= 60
-      ? totalDistractions / (totalFocusSeconds / 3600)
-      : 0;
-    const cleanSessionsCount = filtered.filter((s) => s.distractionCount === 0).length;
-    const cleanSessionsPercent = filtered.length ? Math.floor((cleanSessionsCount * 100) / filtered.length) : 0;
-
-    // Top distraction tag
-    const tagDistMap = new Map();
-    for (const s of filtered) {
-      if (s.distractionCount > 0) {
-        const key = `${getCategory(s.category).label} · ${s.subTag}`;
-        tagDistMap.set(key, (tagDistMap.get(key) || 0) + s.distractionCount);
-      }
-    }
-    let topDistractionTag = null;
-    let topTagVal = 0;
-    for (const [k, v] of tagDistMap.entries()) {
-      if (v > topTagVal) {
-        topTagVal = v;
-        topDistractionTag = `${k} (${v})`;
-      }
-    }
-
-    // Top distraction slot
-    const slotNameOf = (ms) => {
-      const h = new Date(ms).getHours();
-      if (h >= 5 && h <= 11) return "Mañana";
-      if (h >= 12 && h <= 18) return "Tarde";
-      return "Noche";
-    };
-    const slotDistMap = new Map();
-    for (const s of filtered) {
-      if (s.distractionCount > 0) {
-        const name = slotNameOf(s.startedAtMillis);
-        slotDistMap.set(name, (slotDistMap.get(name) || 0) + s.distractionCount);
-      }
-    }
-    let topDistractionTimeSlot = null;
-    let topSlotVal = 0;
-    for (const [k, v] of slotDistMap.entries()) {
-      if (v > topSlotVal) {
-        topSlotVal = v;
-        topDistractionTimeSlot = `${k} (${v})`;
-      }
-    }
-
-    // Stage distribution
-    const totalDen = Math.max(1, filtered.length);
-    const stageDistribution = STAGES.map((stage) => {
-      const count = filtered.filter((s) => computeFlowStage(s.focusSeconds).currentStage.id === stage.id).length;
-      return {
-        stage,
-        sessionCount: count,
-        percent: filtered.length ? Math.floor((count * 100) / totalDen) : 0,
-      };
-    });
-    const struggleCount = stageDistribution[0].sessionCount;
-    const flowCount = stageDistribution[2].sessionCount;
-    const deepCount = stageDistribution[3].sessionCount;
-
-    // Fatigue buckets
-    const bucketDefs = [
-      { label: "< 15m", test: (sec) => sec < 900 },
-      { label: "15–30m", test: (sec) => sec >= 900 && sec < 1800 },
-      { label: "30–50m", test: (sec) => sec >= 1800 && sec < 3000 },
-      { label: "50m+", test: (sec) => sec >= 3000 },
-    ];
-    const fatigueBuckets = bucketDefs.map((b) => {
-      const group = filtered.filter((s) => b.test(s.focusSeconds));
-      return {
-        label: b.label,
-        sessionCount: group.length,
-        avgQuality: group.length ? group.reduce((acc, s) => acc + s.focusQuality, 0) / group.length : 0,
-        totalFocusMinutes: Math.floor(group.reduce((acc, s) => acc + s.focusSeconds, 0) / 60),
-      };
-    });
-    const populatedBuckets = fatigueBuckets.map((b, index) => ({ ...b, index })).filter((b) => b.sessionCount > 0);
-    let optimalDurationLabel = null;
-    let fatigueDropoffHint = null;
-    if (populatedBuckets.length) {
-      const opt = [...populatedBuckets].sort((a, b) => b.avgQuality - a.avgQuality || b.sessionCount - a.sessionCount)[0];
-      optimalDurationLabel = `${opt.label} (${opt.avgQuality.toFixed(1)}★)`;
-      if (populatedBuckets.length >= 2) {
-        const peak = [...populatedBuckets].sort((a, b) => b.avgQuality - a.avgQuality || b.index - a.index)[0];
-        const drop = populatedBuckets.find((b) => b.index > peak.index && (peak.avgQuality - b.avgQuality) >= 0.4);
-        fatigueDropoffHint = drop
-          ? `Tu concentración suele caer en ${drop.label}; conviene pausar tras ${peak.label}.`
-          : "Mantienes buena calidad de enfoque incluso en bloques largos.";
-      }
-    }
-
-    // Heatmap 30d
-    const safeGoal = clamp(Number(dailyGoalMinutes) || 120, 30, 600);
-    const months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-    const heatmapDays = [];
-    for (let offset = 29; offset >= 0; offset--) {
-      const ds = startOfDayMillis(nowMillis - offset * FLOW_CONSTANTS.DAY_MILLIS);
-      const next = ds + FLOW_CONSTANTS.DAY_MILLIS;
-      const d = new Date(ds);
-      const mins = Math.floor(
-        allSessions
-          .filter((s) => s.endedAtMillis >= ds && s.endedAtMillis < next)
-          .reduce((acc, s) => acc + s.focusSeconds, 0) / 60
-      );
-      heatmapDays.push({
-        dateLabel: `${d.getDate()} ${months[d.getMonth()]}`,
-        dayNumber: d.getDate(),
-        focusMinutes: mins,
-        goalMet: mins >= safeGoal,
-      });
-    }
-    const activeDaysLast30 = heatmapDays.filter((h) => h.focusMinutes > 0).length;
-    const goalMetDaysLast30 = heatmapDays.filter((h) => h.goalMet).length;
-    const goalCompletionPercentLast30 = Math.floor((goalMetDaysLast30 * 100) / 30);
-
-    // Weekly series (7d)
-    const dayLabels = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-    const dailySeries = [];
-    for (let offset = 6; offset >= 0; offset--) {
-      const ds = startOfDayMillis(nowMillis - offset * FLOW_CONSTANTS.DAY_MILLIS);
-      const next = ds + FLOW_CONSTANTS.DAY_MILLIS;
-      const daySessions = allSessions.filter((s) => s.endedAtMillis >= ds && s.endedAtMillis < next);
-      const studyMinutes = Math.floor(daySessions.filter((s) => s.category === "STUDY").reduce((a, s) => a + s.focusSeconds, 0) / 60);
-      const workMinutes = Math.floor(daySessions.filter((s) => s.category === "WORK").reduce((a, s) => a + s.focusSeconds, 0) / 60);
-      dailySeries.push({
-        dayLabel: dayLabels[new Date(ds).getDay()],
-        studyMinutes,
-        workMinutes,
-        totalMinutes: studyMinutes + workMinutes,
-        sessionCount: daySessions.length,
-      });
-    }
-
-    // Time slots
-    const slotDefs = [
-      { key: "Mañana", range: "05:00 – 12:00", match: (h) => h >= 5 && h <= 11 },
-      { key: "Tarde", range: "12:00 – 19:00", match: (h) => h >= 12 && h <= 18 },
-      { key: "Noche", range: "19:00 – 05:00", match: (h) => h < 5 || h > 18 },
-    ];
-    const timeOfDayInsights = slotDefs.map((sd) => {
-      const grp = filtered.filter((s) => sd.match(new Date(s.startedAtMillis).getHours()));
-      const total = grp.reduce((a, s) => a + s.focusSeconds, 0);
-      const avg = grp.length ? total / grp.length : 0;
-      return {
-        slotName: sd.key,
-        hoursRange: sd.range,
-        avgFocusMinutes: Math.floor(avg / 60),
-        totalFocusMinutes: Math.floor(total / 60),
-        sessionCount: grp.length,
-      };
-    });
-
-    // Top tags (top 5)
-    const tagMap = new Map();
-    for (const s of filtered) {
-      const key = `${s.category}::${s.subTag}`;
-      const prev = tagMap.get(key) || { category: s.category, tag: s.subTag, secs: 0, count: 0 };
-      prev.secs += s.focusSeconds;
-      prev.count += 1;
-      tagMap.set(key, prev);
-    }
-    const topTags = [...tagMap.values()]
-      .sort((a, b) => b.secs - a.secs)
-      .slice(0, 5)
-      .map((t) => ({
-        tag: t.tag,
-        category: t.category,
-        totalMinutes: Math.floor(t.secs / 60),
-        sessionCount: t.count,
-        avgFocusMinutes: Math.floor((t.secs / t.count) / 60),
-      }));
-
-    const locationInsights = computeLocationInsights(filtered);
-    const bestLocationLabel = locationInsights.length
-      ? `${locationInsights[0].location} (${locationInsights[0].productivityScore} pts · ★ ${locationInsights[0].avgQuality.toFixed(1)})`
-      : null;
-
-    return {
-      totalFocusSeconds,
-      totalBreakSeconds,
-      totalEarnedBreakSeconds,
-      breakAdherencePercent,
-      breakRatioDivisor,
-      studyFocusSeconds: studyList.reduce((a, s) => a + s.focusSeconds, 0),
-      workFocusSeconds: workList.reduce((a, s) => a + s.focusSeconds, 0),
-      sessionCount: filtered.length,
-      studySessionCount: studyList.length,
-      workSessionCount: workList.length,
-      avgSessionFocusSeconds,
-      longestSessionSeconds,
-      avgFocusQuality,
-      totalDistractions,
-      distractionsPerHour,
-      cleanSessionsPercent,
-      topDistractionTag,
-      topDistractionTimeSlot,
-      todayFocusSeconds,
-      dailyGoalMinutes: safeGoal,
-      currentStreakDays: computeStreakDays(allSessions, nowMillis),
-      longestStreakDays: computeLongestStreakDays(allSessions),
-      flow20PlusRatePercent: filtered.length ? Math.floor(((flowCount + deepCount) * 100) / filtered.length) : 0,
-      deepFlowRatePercent: filtered.length ? Math.floor((deepCount * 100) / filtered.length) : 0,
-      struggleRatePercent: filtered.length ? Math.floor((struggleCount * 100) / filtered.length) : 0,
-      stageDistribution,
-      fatigueBuckets,
-      optimalDurationLabel,
-      fatigueDropoffHint,
-      heatmapDays,
-      activeDaysLast30,
-      goalMetDaysLast30,
-      goalCompletionPercentLast30,
-      dailySeries,
-      timeOfDayInsights,
-      topTags,
-      locationInsights,
-      bestLocationLabel,
-      hourlyRhythm: buildHourlyRhythm(filtered),
-      sessionTrend: buildSessionTrend(filtered),
-      locationShareSlices: buildShareSlices(filtered.filter((s) => (s.location || "").trim()), (s) => s.location),
-      tagShareSlices: buildShareSlices(filtered, (s) => s.subTag),
-    };
   }
 
   /* =========================================================
@@ -733,6 +191,7 @@
     manualBreakEdited: false,
     confirmCallback: null,
     lastFocusedElement: null,
+    announcedStage: null,
     titleBlinkInterval: null,
     defaultTitle: document.title || "Método Flowmodoro",
   };
@@ -910,19 +369,55 @@
     }, 3400);
   }
 
+  function announce(message) {
+    document.getElementById("live-status").textContent = message;
+  }
+
+  function setPressed(btn, pressed) {
+    btn.classList.toggle("is-active", pressed);
+    btn.setAttribute("aria-pressed", String(pressed));
+  }
+
+  function isFocusable(el) {
+    return Boolean(el && el.isConnected && !el.closest("[inert]") && el.getClientRects().length);
+  }
+
+  // Lleva el foco a `id` solo si el elemento que lo tenía desapareció.
+  function rescueFocus(id) {
+    if (document.activeElement !== document.body && isFocusable(document.activeElement)) return;
+    const el = document.getElementById(id);
+    if (isFocusable(el)) el.focus({ preventScroll: true });
+  }
+
+  // Redibuja un contenedor sin perder el foco del botón que se estaba usando.
+  function renderKeepingFocus(container, html) {
+    const active = container.contains(document.activeElement) ? document.activeElement : null;
+    const attr = active && [...active.attributes].find((a) => a.name.startsWith("data-"));
+    container.innerHTML = html;
+    if (!attr) return;
+    const again = [...container.querySelectorAll(`[${attr.name}]`)].find((el) => el.getAttribute(attr.name) === attr.value);
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // Todo lo que queda detrás de un modal o del reloj grande deja de ser alcanzable.
+  function syncInert() {
+    const modalOpen = !document.getElementById("modal-backdrop").hidden;
+    const overlayOpen = isFocusOverlayVisible();
+    document.querySelectorAll(".skip-link, .app-header, #break-alert-banner, #active-session-bar, #main-content, .mobile-bottom-nav")
+      .forEach((el) => { el.inert = modalOpen || overlayOpen; });
+    document.getElementById("focus-overlay").inert = modalOpen;
+  }
+
   function openModal(modalId) {
     const backdrop = document.getElementById("modal-backdrop");
+    if (backdrop.hidden) ui.lastFocusedElement = document.activeElement;
     backdrop.querySelectorAll(".modal-dialog").forEach((m) => {
       m.hidden = m.id !== modalId;
     });
-    ui.lastFocusedElement = document.activeElement;
     backdrop.hidden = false;
-
-    const modal = document.getElementById(modalId);
-    const focusable = modal.querySelector("input, textarea, select, button");
-    if (focusable) {
-      window.setTimeout(() => focusable.focus(), 30);
-    }
+    const first = document.getElementById(modalId).querySelector("input, textarea, select, button");
+    if (first) first.focus();
+    syncInert();
   }
 
   function closeAllModals() {
@@ -932,9 +427,27 @@
       m.hidden = true;
     });
     ui.confirmCallback = null;
-    if (ui.lastFocusedElement && typeof ui.lastFocusedElement.focus === "function") {
-      ui.lastFocusedElement.focus();
-      ui.lastFocusedElement = null;
+    syncInert();
+    if (isFocusable(ui.lastFocusedElement)) ui.lastFocusedElement.focus();
+    else rescueFocus("main-content");
+    ui.lastFocusedElement = null;
+  }
+
+  function trapModalFocus(e) {
+    const modal = document.querySelector(".modal-dialog:not([hidden])");
+    const items = [...modal.querySelectorAll("button, input, select, textarea")]
+      .filter((el) => isFocusable(el) && !el.disabled && el.tabIndex >= 0);
+    if (!items.length) return;
+    const last = items[items.length - 1];
+    if (!modal.contains(document.activeElement)) {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.shiftKey && document.activeElement === items[0]) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      items[0].focus();
     }
   }
 
@@ -1041,38 +554,47 @@
   }
 
   /* =========================================================
-   * 10. RENDERIZADO DE LAS 10 ANIMACIONES EN CANVAS
+   * 10. LA MAREA Y LAS 10 ANIMACIONES EN CANVAS
    * ========================================================= */
-  const canvas = document.getElementById("flow-canvas");
-  const ctx = canvas.getContext("2d");
-  const ambientCanvas = document.getElementById("focus-ambient-canvas");
-  const ambientCtx = ambientCanvas.getContext("2d");
-  const FOCUS_RING_CIRCUMFERENCE = 2 * Math.PI * 184;
-  const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let lastFrameTime = 0;
+  let waveClock = 0; // avanza con el oleaje y se detiene en pausa
+  let tideLevel = 0; // nivel dibujado, que persigue suavemente al nivel real
+
+  // Los dos relojes (vista normal y pantalla completa) son la misma escena con otro tamaño.
+  function createTide(rootId, canvasId, marksId, readoutId, controlsId) {
+    const canvas = document.getElementById(canvasId);
+    const tide = {
+      root: document.getElementById(rootId),
+      canvas,
+      ctx: canvas.getContext("2d"),
+      marks: document.getElementById(marksId),
+      readout: document.getElementById(readoutId),
+      controls: document.getElementById(controlsId),
+      stageIndex: -1,
+    };
+    tide.marks.innerHTML = STAGES.map((st) => `<li class="tide-mark" data-stage="${st.stepNumber}">${escapeHtml(st.shortLabel)}</li>`).join("");
+    return tide;
+  }
+  const viewTide = createTide("tide-view", "flow-canvas", "tide-marks", "tide-readout", "dial-controls");
+  const overlayTide = createTide("focus-overlay", "focus-ambient-canvas", "focus-marks", "focus-readout", "focus-controls");
   let animFrameId = null;
 
   function isFocusOverlayVisible() {
     return (timer.phase === "FLOWING" || timer.phase === "PAUSED") && !ui.focusOverlayMinimized;
   }
 
-  function renderAnimationScene(targetCtx, width, height, cx, cy, r, timestamp, anim, isBreak, isRunning, isAmbient) {
-    const t = prefersReducedMotion ? 0 : (timestamp / 1000) * (isRunning ? 1 : 0.25);
-    const rgb1 = isBreak ? "251, 191, 119" : "45, 212, 191";
-    const rgb2 = isBreak ? "45, 212, 191" : "94, 234, 212";
-    const accent = isBreak ? "#FBBF77" : "#2DD4BF";
-    const accent2 = isBreak ? "#2DD4BF" : "#5EEAD4";
+  function renderAnimationScene(targetCtx, width, height, cx, cy, r, t, anim, isBreak, isAmbient) {
+    const rgb1 = isBreak ? "255, 155, 122" : "99, 210, 180";
+    const rgb2 = isBreak ? "232, 243, 241" : "141, 184, 240";
+    const accent = isBreak ? "#FF9B7A" : "#63D2B4";
+    const accent2 = isBreak ? "#E8F3F1" : "#8DB8F0";
     const scale = r / 132;
 
     targetCtx.save();
-    if (!isAmbient) {
-      targetCtx.beginPath();
-      targetCtx.arc(cx, cy, r, 0, Math.PI * 2);
-      targetCtx.clip();
-    }
-
     const glow = targetCtx.createRadialGradient(cx, cy, r * 0.14, cx, cy, r);
     glow.addColorStop(0, `rgba(${rgb1}, 0.16)`);
-    glow.addColorStop(1, "rgba(3, 25, 30, 0)");
+    glow.addColorStop(1, "rgba(16, 27, 59, 0)");
     targetCtx.fillStyle = glow;
     targetCtx.fillRect(0, 0, width, height);
 
@@ -1114,15 +636,16 @@
         break;
       }
       case "LIQUID_WAVES": {
+        const half = width / scale / 2 + 8; // de borde a borde
         for (let w = 0; w < 3; w++) {
           targetCtx.beginPath();
           const baseY = 38 + w * 18;
-          targetCtx.moveTo(-160, 160);
-          for (let x = -160; x <= 160; x += 6) {
+          targetCtx.moveTo(-half, 400);
+          for (let x = -half; x <= half; x += 6) {
             const y = baseY + Math.sin(x * 0.032 + t * (1.2 + w * 0.35) + w) * (10 + w * 2);
             targetCtx.lineTo(x, y);
           }
-          targetCtx.lineTo(160, 160);
+          targetCtx.lineTo(half, 400);
           targetCtx.closePath();
           targetCtx.fillStyle = w === 0 ? `rgba(${rgb1},0.16)` : `rgba(${rgb2},0.10)`;
           targetCtx.fill();
@@ -1205,7 +728,7 @@
           const y = -92 + i * 14;
           const x1 = Math.sin(t * 1.6 + i * 0.55) * 76;
           const x2 = -Math.sin(t * 1.6 + i * 0.55) * 76;
-          targetCtx.strokeStyle = "rgba(148,179,184,0.18)";
+          targetCtx.strokeStyle = "rgba(169,185,214,0.18)";
           targetCtx.lineWidth = isAmbient ? 0.8 : 1;
           targetCtx.beginPath();
           targetCtx.moveTo(x1, y);
@@ -1247,53 +770,135 @@
     targetCtx.restore();
   }
 
-  function drawFlowAnimation(timestamp) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const isBreak = timer.phase === "BREAK";
-    const isRunning = timer.phase === "FLOWING" || isBreak;
-    const anim = resolveAnimation(prefs.timerAnimation, isBreak, timer.category, timer.subTag);
-    const showOverlay = isFocusOverlayVisible();
-
-    if (showOverlay) {
-      const vw = Math.max(320, window.innerWidth);
-      const vh = Math.max(320, window.innerHeight);
-      if (ambientCanvas.width !== Math.floor(vw * dpr) || ambientCanvas.height !== Math.floor(vh * dpr)) {
-        ambientCanvas.width = Math.floor(vw * dpr);
-        ambientCanvas.height = Math.floor(vh * dpr);
-      }
-      ambientCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ambientCtx.clearRect(0, 0, vw, vh);
-      const radius = Math.max(240, Math.min(vw, vh) * 0.46);
-      renderAnimationScene(ambientCtx, vw, vh, vw / 2, vh * 0.48, radius, timestamp, anim, isBreak, isRunning, true);
-    } else if (ui.activeTab === "timer" && timer.phase !== "REFLECTION") {
-      const size = 320;
-      if (canvas.width !== size * dpr || canvas.height !== size * dpr) {
-        canvas.width = size * dpr;
-        canvas.height = size * dpr;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, size, size);
-      renderAnimationScene(ctx, size, size, size / 2, size / 2, 132, timestamp, anim, isBreak, isRunning, false);
+  // El nivel que debería tener el agua ahora mismo, de 0 a 1.
+  function getTargetTideLevel() {
+    if (timer.phase === "BREAK") {
+      const start = Math.max(0.2, computeTideLevel(getElapsedFocusSeconds()));
+      const remaining = Math.max(0, timer.breakEndWallMillis - Date.now()) / 1000;
+      return start * clamp(remaining / Math.max(1, timer.breakTotalSeconds), 0, 1);
     }
-
-    const shouldLoop = (showOverlay || (ui.activeTab === "timer" && timer.phase !== "REFLECTION")) && !prefersReducedMotion;
-    if (shouldLoop) {
-      animFrameId = window.requestAnimationFrame(drawFlowAnimation);
-    } else {
-      animFrameId = null;
-    }
+    return computeTideLevel(getElapsedFocusMillis() / 1000);
   }
 
+  function drawWaterBand(c, w, h, surface, amp, seed, color) {
+    c.beginPath();
+    c.moveTo(0, h);
+    for (let x = 0; x <= w + 12; x += 12) {
+      const y = surface
+        + Math.sin(x * 0.011 + waveClock * 0.9 + seed) * amp
+        + Math.sin(x * 0.023 - waveClock * 0.6 + seed * 2) * amp * 0.45;
+      c.lineTo(x, y);
+    }
+    c.lineTo(w, h);
+    c.closePath();
+    c.fillStyle = color;
+    c.fill();
+  }
+
+  function drawTide(tide, anim, isBreak) {
+    const w = tide.root.clientWidth;
+    const h = tide.root.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (tide.canvas.width !== Math.floor(w * dpr) || tide.canvas.height !== Math.floor(h * dpr)) {
+      tide.canvas.width = Math.floor(w * dpr);
+      tide.canvas.height = Math.floor(h * dpr);
+    }
+    const c = tide.ctx;
+    const gap = 22; // espacio entre la cresta de la ola y el reloj
+    const seabed = h - tide.controls.offsetTop + 14;
+    const readoutH = tide.readout.offsetHeight;
+    const topH = tide.root.querySelector(".tide-top").offsetHeight;
+    const range = Math.max(40, h - seabed - readoutH - gap - topH - 12);
+    const surface = h - seabed - tideLevel * range;
+
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = NIGHT_COLOR;
+    c.fillRect(0, 0, w, h);
+
+    if (isBreak) {
+      // Atardecer: el coral solo aparece en el descanso.
+      const dusk = c.createLinearGradient(0, surface - h * 0.5, 0, surface + 10);
+      dusk.addColorStop(0, "rgba(255, 155, 122, 0)");
+      dusk.addColorStop(1, "rgba(255, 155, 122, 0.3)");
+      c.fillStyle = dusk;
+      c.fillRect(0, 0, w, h);
+    }
+
+    const readoutCenter = surface - gap - readoutH / 2;
+    c.globalAlpha = 0.5;
+    renderAnimationScene(c, w, h, w / 2, readoutCenter, Math.max(170, Math.min(w, h) * 0.36), waveClock, anim, isBreak, true);
+    c.globalAlpha = 1;
+
+    // De la capa más alta a la más profunda; cada una tapa a la anterior.
+    drawWaterBand(c, w, h, surface - 5, 6, 2.4, isBreak ? "rgba(255, 155, 122, 0.55)" : "rgba(232, 243, 241, 0.28)");
+    const topBand = Math.min(3, Math.floor(tideLevel * 4 + 1e-6));
+    for (let i = topBand; i >= 0; i--) {
+      const isSurface = i === topBand;
+      const y = isSurface ? surface : h - seabed - ((i + 1) / 4) * range;
+      drawWaterBand(c, w, h, y, isSurface ? 6 : 2.5, i * 1.7, STAGES[i].color);
+    }
+    const abyss = c.createLinearGradient(0, h - seabed - 4, 0, h);
+    abyss.addColorStop(0, "rgba(26, 49, 96, 0)");
+    abyss.addColorStop(0.25, DEEP_COLOR);
+    abyss.addColorStop(1, NIGHT_COLOR);
+    c.fillStyle = abyss;
+    c.fillRect(0, h - seabed - 4, w, seabed + 4);
+
+    tide.readout.style.transform = `translate(-50%, ${(surface - gap - readoutH).toFixed(1)}px)`;
+    [...tide.marks.children].forEach((mark, i) => {
+      let y = h - seabed - ((i + 0.5) / 4) * range;
+      const submerged = surface < y - 18;
+      if (!submerged) y = Math.min(y, surface - 26); // nunca partido por la línea de agua
+      mark.style.transform = `translateY(${y.toFixed(1)}px) translateY(-50%)`;
+      mark.classList.toggle("is-submerged", submerged);
+      // En pantallas estrechas el nombre cede el sitio al reloj.
+      const textFloor = timer.phase === "IDLE" ? surface : surface - gap - 30;
+      const behindClock = w < 900 && y > surface - gap - readoutH - 12 && y < textFloor;
+      mark.classList.toggle("is-hidden", behindClock || (range < 76 && i !== topBand));
+    });
+  }
+
+  function drawFlowAnimation(timestamp) {
+    const reduced = reducedMotionQuery.matches;
+    const isBreak = timer.phase === "BREAK";
+    const dt = lastFrameTime ? Math.min(0.1, (timestamp - lastFrameTime) / 1000) : 0;
+    lastFrameTime = timestamp;
+    if (!reduced && timer.phase !== "PAUSED") waveClock += dt * (timer.phase === "IDLE" ? 0.5 : 1);
+
+    const target = getTargetTideLevel();
+    tideLevel = reduced || Math.abs(target - tideLevel) < 0.0005
+      ? target
+      : tideLevel + (target - tideLevel) * Math.min(1, dt * 3);
+
+    const anim = resolveAnimation(prefs.timerAnimation, isBreak, timer.category, timer.subTag);
+    const visible = needsTideDraw();
+    if (visible) drawTide(isFocusOverlayVisible() ? overlayTide : viewTide, anim, isBreak);
+    animFrameId = visible && !reduced ? window.requestAnimationFrame(drawFlowAnimation) : null;
+  }
+
+  function needsTideDraw() {
+    return isFocusOverlayVisible() || (ui.activeTab === "timer" && timer.phase !== "REFLECTION");
+  }
+
+  // Con movimiento reducido no hay bucle: cada llamada dibuja un solo cuadro.
   function ensureCanvasLoop() {
-    const needsDraw = isFocusOverlayVisible() || (ui.activeTab === "timer" && timer.phase !== "REFLECTION");
-    if (needsDraw) {
+    if (needsTideDraw()) {
       if (animFrameId === null) {
+        lastFrameTime = 0;
         animFrameId = window.requestAnimationFrame(drawFlowAnimation);
       }
     } else if (animFrameId !== null) {
       window.cancelAnimationFrame(animFrameId);
       animFrameId = null;
     }
+  }
+
+  function minimizeOverlay() {
+    ui.focusOverlayMinimized = true;
+    renderActiveSessionSurface();
+    ensureCanvasLoop();
+    rescueFocus("active-bar-open-btn");
   }
 
   function renderActiveSessionSurface() {
@@ -1305,6 +910,7 @@
     overlay.hidden = !showOverlay;
     overlay.classList.toggle("is-paused", timer.phase === "PAUSED");
     document.body.classList.toggle("has-focus-overlay", showOverlay);
+    syncInert();
 
     // Barra compacta visible en todas las pantallas cuando hay sesión activa minimizada (o en descanso desde otra pestaña)
     const showBar = isActivePhase && !showOverlay && (timer.phase !== "BREAK" || ui.activeTab !== "timer");
@@ -1315,9 +921,9 @@
       const anim = resolveAnimation(prefs.timerAnimation, false, timer.category, timer.subTag);
       document.getElementById("focus-phase-text").textContent = timer.phase === "PAUSED" ? "Pausado" : "En estado de flujo";
       document.getElementById("focus-task-title").textContent = (timer.taskTitle || "").trim() || "Sesión de concentración";
-      document.getElementById("focus-meta-text").textContent = `${catLabel} · ${timer.subTag || "General"}`;
+      document.getElementById("focus-meta-text").textContent = `${catLabel}, ${timer.subTag || "General"}`;
       document.getElementById("focus-animation-label").textContent =
-        prefs.timerAnimation === "AUTO" ? `Auto · ${anim.title}` : anim.title;
+        anim.title;
 
       const isPaused = timer.phase === "PAUSED";
       document.getElementById("focus-pause-icon").hidden = isPaused;
@@ -1327,6 +933,8 @@
       document.getElementById("focus-distraction-caption").textContent =
         timer.distractionCount > 0 ? `Nota (${timer.distractionCount})` : "Anotar";
     }
+
+    if (showOverlay) rescueFocus("focus-pause-resume-btn");
 
     if (showBar) {
       const barPauseBtn = document.getElementById("active-bar-pause-btn");
@@ -1419,7 +1027,10 @@
     timer.reflectionLocation = timer.reflectionLocation || prefs.lastLocation || "";
     persistTimer();
     document.title = ui.defaultTitle;
-    renderTimerView();
+    if (ui.activeTab !== "timer") switchTab("timer");
+    else renderTimerView();
+    window.scrollTo(0, 0);
+    rescueFocus("reflection-title");
     ensureCanvasLoop();
   }
 
@@ -1482,6 +1093,8 @@
     document.getElementById("break-alert-banner").hidden = true;
     renderTimerView();
     ensureCanvasLoop();
+    window.scrollTo(0, 0);
+    rescueFocus("finish-break-btn");
     showToast(`Sesión guardada. Descanso de ${formatTimer(targetBreak)} iniciado.`);
   }
 
@@ -1499,6 +1112,8 @@
     persistTimer();
     renderTimerView();
     ensureCanvasLoop();
+    window.scrollTo(0, 0);
+    rescueFocus("start-flow-btn");
     showToast("Sesión guardada en tu historial local.");
   }
 
@@ -1515,6 +1130,8 @@
     document.title = ui.defaultTitle;
     renderTimerView();
     ensureCanvasLoop();
+    window.scrollTo(0, 0);
+    rescueFocus("start-flow-btn");
     showToast("Sesión descartada.");
   }
 
@@ -1537,17 +1154,17 @@
     stopTitleBlink();
     document.getElementById("break-alert-banner").hidden = true;
     const elapsedBreak = getBreakElapsedSeconds();
+    const countedBreak = recordedBreakSeconds(elapsedBreak, timer.breakTotalSeconds);
 
-    let totalRestSeconds = elapsedBreak + getElapsedPausedSeconds();
-    if (timer.savedSessionId) {
-      const idx = sessions.findIndex((s) => s.id === timer.savedSessionId);
-      if (idx !== -1) {
-        const pausedSecs = sessions[idx].pausedSeconds || 0;
-        totalRestSeconds = Math.max(0, elapsedBreak + pausedSecs);
-        sessions[idx].actualBreakSeconds = totalRestSeconds;
-        persistSessions();
-      }
+    // La racha se evalúa con el tiempo real; el historial guarda como máximo lo programado.
+    let pausedSecs = getElapsedPausedSeconds();
+    const idx = timer.savedSessionId ? sessions.findIndex((s) => s.id === timer.savedSessionId) : -1;
+    if (idx !== -1) {
+      pausedSecs = sessions[idx].pausedSeconds || 0;
+      sessions[idx].actualBreakSeconds = countedBreak + pausedSecs;
+      persistSessions();
     }
+    const totalRestSeconds = elapsedBreak + pausedSecs;
 
     const nextStreak = totalRestSeconds >= FLOW_CONSTANTS.STREAK_RESET_BREAK_SECONDS
       ? 0
@@ -1564,38 +1181,50 @@
     document.title = ui.defaultTitle;
     renderTimerView();
     ensureCanvasLoop();
-    showToast("Descanso registrado. ¡Listo para el siguiente flujo!");
+    rescueFocus("start-flow-btn");
+    showToast(countedBreak < elapsedBreak
+      ? `Descanso registrado: ${formatDurationHuman(countedBreak)}, lo programado.`
+      : `Descanso registrado: ${formatDurationHuman(countedBreak)}.`);
   }
 
   /* =========================================================
    * 12. RENDER: ENFOQUE Y REFLEXIÓN
    * ========================================================= */
+  function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  // El 9 de Red Hat Display es más ancho que las demás cifras: .nine lo compensa.
+  function setClock(id, text) {
+    const el = document.getElementById(id);
+    if (el.textContent !== text) el.innerHTML = text.replace(/9/g, '<span class="nine">9</span>');
+  }
+
+  function updateMarks(tide, stageIndex) {
+    if (tide.stageIndex === stageIndex) return;
+    tide.stageIndex = stageIndex;
+    [...tide.marks.children].forEach((mark, i) => {
+      mark.classList.toggle("is-current", i === stageIndex);
+      if (i === stageIndex) mark.setAttribute("aria-current", "step");
+      else mark.removeAttribute("aria-current");
+    });
+  }
+
   function renderTimerTickOnly() {
     if (timer.phase === "REFLECTION") return;
+    if (reducedMotionQuery.matches) ensureCanvasLoop();
 
     const isBreak = timer.phase === "BREAK";
-    const focusSecs = getElapsedFocusSeconds();
-    const earnedSecs = calculateEarnedBreakSeconds(focusSecs, timer.breakRatioDivisor);
-    const todayStart = startOfDayMillis(Date.now());
-    const todaySavedSecs = sessions
-      .filter((s) => s.endedAtMillis >= todayStart)
-      .reduce((acc, s) => acc + s.focusSeconds, 0);
-    const liveTodaySecs = todaySavedSecs + (timer.phase === "FLOWING" || timer.phase === "PAUSED" ? focusSecs : 0);
-
-    const ringEl = document.getElementById("dial-ring-progress");
-    const dialStage = document.getElementById("dial-stage");
-    dialStage.classList.toggle("is-break", isBreak);
+    viewTide.root.classList.toggle("is-break", isBreak);
 
     if (isBreak) {
       const rem = getBreakRemainingSeconds();
-      const total = Math.max(1, timer.breakTotalSeconds);
-      const frac = clamp(1 - rem / total, 0, 1);
-      document.getElementById("timer-display").textContent = formatTimer(rem);
-      document.getElementById("dial-earned-label").textContent = `Total descanso: ${formatTimer(total)}`;
-      ringEl.style.strokeDashoffset = String(FLOW_CONSTANTS.RING_CIRCUMFERENCE * (1 - frac));
-      document.getElementById("stage-progress-fill").style.width = `${(frac * 100).toFixed(1)}%`;
-      document.getElementById("stage-footer").textContent =
-        `Hoy en flujo: ${formatDurationHuman(todaySavedSecs)} / ${prefs.dailyGoalMinutes}m`;
+      updateMarks(viewTide, -1);
+      setText("stage-title", rem > 0 ? "Descanso" : "Descanso terminado");
+      setClock("timer-display", formatTimer(rem));
+      setText("dial-earned-label", `De un total de ${formatTimer(timer.breakTotalSeconds)}`);
+      setText("stage-footer", "");
 
       if (rem === 0 && !timer.breakCompletedNotified) {
         timer.breakCompletedNotified = true;
@@ -1606,76 +1235,53 @@
       if (ui.titleBlinkInterval === null) {
         document.title = `${formatTimer(rem)} · Descanso — Flowmodoro`;
       }
-      document.getElementById("active-bar-time").textContent = formatTimer(rem);
-      document.getElementById("active-bar-label").textContent = "Descanso proporcional";
+      setText("active-bar-time", formatTimer(rem));
+      setText("active-bar-label", "Descanso proporcional");
       return;
     }
 
+    const isPaused = timer.phase === "PAUSED";
+    const isActive = timer.phase === "FLOWING" || isPaused;
+    const focusSecs = getElapsedFocusSeconds();
     const stageSnap = computeFlowStage(focusSecs);
+    const stage = stageSnap.currentStage;
     const formattedFocus = formatTimer(focusSecs);
     const pausedSecs = getElapsedPausedSeconds();
-    const earnedLabelText = timer.phase === "PAUSED"
-      ? `En pausa (descanso): ${formatTimer(pausedSecs)}`
-      : (pausedSecs > 0
-          ? `Descanso ganado: ${formatTimer(earnedSecs)} · Pausa: ${formatTimer(pausedSecs)}`
-          : `Descanso ganado: ${formatTimer(earnedSecs)}`);
 
-    document.getElementById("timer-display").textContent = formattedFocus;
-    document.getElementById("dial-earned-label").textContent = earnedLabelText;
+    let earnedText = `Descanso ganado: ${formatTimer(calculateEarnedBreakSeconds(focusSecs, timer.breakRatioDivisor))}`;
+    if (timer.phase === "IDLE") earnedText = `Ganas 1 min de descanso cada ${timer.breakRatioDivisor} de enfoque`;
+    else if (isPaused) earnedText = `En pausa: ${formatTimer(pausedSecs)}`;
+    const nextText = stageSnap.nextStage
+      ? `${stageSnap.nextStage.title} en ${formatTimer(stageSnap.secondsToNextStage)}`
+      : "Descansa cuando sientas fatiga";
 
-    ringEl.style.strokeDashoffset = String(FLOW_CONSTANTS.RING_CIRCUMFERENCE * (1 - stageSnap.timelineProgress));
-    document.getElementById("stage-progress-fill").style.width = `${(stageSnap.timelineProgress * 100).toFixed(1)}%`;
+    const stageText = timer.phase === "IDLE" ? "Marea baja" : stage.title;
+    setText("stage-title", stageText);
+    setClock("timer-display", formattedFocus);
+    setText("dial-earned-label", earnedText);
+    setText("stage-footer", isActive ? nextText : "");
+    setText("focus-stage-label", stageText);
+    setClock("focus-timer-display", formattedFocus);
+    setText("focus-earned-label", earnedText);
+    setText("focus-stage-footer", nextText);
+    const stageIndex = isActive ? stage.stepNumber - 1 : -1;
+    updateMarks(viewTide, stageIndex);
+    updateMarks(overlayTide, stageIndex);
 
-    // Sync reloj grande y barra persistente
-    document.getElementById("focus-timer-display").textContent = formattedFocus;
-    document.getElementById("focus-stage-label").textContent = stageSnap.currentStage.title;
-    document.getElementById("focus-earned-label").textContent = earnedLabelText;
-    document.getElementById("focus-ring-progress").style.strokeDashoffset =
-      String(FOCUS_RING_CIRCUMFERENCE * (1 - stageSnap.timelineProgress));
-    document.getElementById("focus-stage-fill").style.width = `${(stageSnap.timelineProgress * 100).toFixed(1)}%`;
-    document.getElementById("active-bar-time").textContent = formattedFocus;
-    document.getElementById("active-bar-label").textContent =
-      timer.phase === "PAUSED"
-        ? `Pausa (desc. ${formatTimer(pausedSecs)}) · ${stageSnap.currentStage.shortLabel}`
-        : `${stageSnap.currentStage.shortLabel} · ${(timer.taskTitle || "").trim() || getCategory(timer.category).label}`;
-
-    document.getElementById("stage-title").textContent = stageSnap.currentStage.title;
-    const nodesEl = document.getElementById("stage-nodes");
-    nodesEl.innerHTML = STAGES.map((st, idx) => {
-      const currentIdx = STAGES.findIndex((x) => x.id === stageSnap.currentStage.id);
-      const isCompleted = idx < currentIdx || (stageSnap.currentStage.id === "DEEP_FLOW" && idx < 3);
-      const isCurrent = idx === currentIdx;
-      const cls = isCurrent ? "is-current" : (isCompleted ? "is-completed" : "");
-      const inner = isCurrent
-        ? `${stageSnap.stagePercent}%`
-        : (isCompleted ? "✓" : String(st.stepNumber));
-      return `
-        <div class="stage-node ${cls}">
-          <div class="stage-node-circle tabular">${inner}</div>
-          <span class="stage-node-label">${escapeHtml(st.shortLabel)}</span>
-        </div>
-      `;
-    }).join("");
-
-    const footerEl = document.getElementById("stage-footer");
-    const focusFooterEl = document.getElementById("focus-stage-footer");
-    if (stageSnap.nextStage) {
-      const nextHtml = `
-        <span>Siguiente etapa: <strong>${escapeHtml(stageSnap.nextStage.shortLabel)}</strong></span>
-        <span aria-hidden="true">·</span>
-        <span class="accent-ice tabular"><strong>${formatTimer(stageSnap.secondsToNextStage)}</strong></span>
-      `;
-      footerEl.innerHTML = nextHtml;
-      focusFooterEl.innerHTML = nextHtml;
-    } else {
-      const deepHtml = `<span class="accent-ice">Flujo Profundo activo · Hoy ${formatDurationHuman(liveTodaySecs)}</span>`;
-      footerEl.innerHTML = deepHtml;
-      focusFooterEl.innerHTML = deepHtml;
+    // Solo se anuncia el cambio de etapa, nunca cada segundo.
+    if (isActive && ui.announcedStage !== null && ui.announcedStage !== stage.id) {
+      announce(`Entraste en ${stage.title}.`);
     }
+    ui.announcedStage = isActive ? stage.id : null;
+
+    setText("active-bar-time", formattedFocus);
+    setText("active-bar-label", isPaused
+      ? `En pausa ${formatTimer(pausedSecs)}`
+      : (timer.taskTitle || "").trim() || stage.title);
 
     if (timer.phase === "FLOWING") {
       document.title = `${formattedFocus} · Enfoque — Flowmodoro`;
-    } else if (timer.phase === "PAUSED") {
+    } else if (isPaused) {
       document.title = `Pausa (${formattedFocus}) — Flowmodoro`;
     } else {
       document.title = ui.defaultTitle;
@@ -1702,37 +1308,20 @@
       IDLE: "Listo para fluir",
       FLOWING: "En estado de flujo",
       PAUSED: "Pausado",
-      BREAK: "Descanso proporcional",
+      BREAK: "Baja la marea",
     };
     const phaseText = phaseMap[timer.phase] || "Listo para fluir";
-    document.getElementById("stage-kicker").textContent = phaseText;
     document.getElementById("dial-phase-label").textContent = phaseText;
-    document.getElementById("stage-ratio-label").textContent = `Ratio 1:${timer.breakRatioDivisor}`;
-
-    // Axis labels
-    const axis = isBreak ? ["Inicio", "25%", "50%", "Fin"] : ["0m", "10m", "20m", "40m"];
-    document.getElementById("stage-axis").innerHTML = axis.map((l) => `<span>${l}</span>`).join("");
-
-    if (isBreak) {
-      document.getElementById("stage-title").textContent = "Descanso";
-      document.getElementById("stage-nodes").innerHTML = STAGES.map((st) => `
-        <div class="stage-node is-completed">
-          <div class="stage-node-circle">✓</div>
-          <span class="stage-node-label">${escapeHtml(st.shortLabel)}</span>
-        </div>
-      `).join("");
-    }
-
     // Animation label
     const resolvedAnim = resolveAnimation(prefs.timerAnimation, isBreak, timer.category, timer.subTag);
     document.getElementById("dial-animation-label").textContent =
-      prefs.timerAnimation === "AUTO" ? `Auto · ${resolvedAnim.title}` : resolvedAnim.title;
+      resolvedAnim.title;
 
     // Streak
     const streakEl = document.getElementById("dial-streak-label");
     if ((timer.continuousFlowStreakSeconds || 0) >= 60) {
       streakEl.hidden = false;
-      streakEl.textContent = `Racha continua: ${formatDurationHuman(timer.continuousFlowStreakSeconds)}`;
+      streakEl.textContent = `Racha continua: ${formatDurationHuman(timer.continuousFlowStreakSeconds)} de flujo.`;
     } else {
       streakEl.hidden = true;
     }
@@ -1748,16 +1337,16 @@
     }
 
     // Category buttons
-    document.getElementById("cat-study-btn").classList.toggle("is-active", timer.category === "STUDY");
-    document.getElementById("cat-work-btn").classList.toggle("is-active", timer.category === "WORK");
+    setPressed(document.getElementById("cat-study-btn"), timer.category === "STUDY");
+    setPressed(document.getElementById("cat-work-btn"), timer.category === "WORK");
 
     // Tags
     const tags = getTagsForCategory(timer.category);
     const tagsRow = document.getElementById("tags-row");
-    tagsRow.innerHTML = tags.map((tag) => {
+    renderKeepingFocus(tagsRow, tags.map((tag) => {
       const active = tag.toLowerCase() === (timer.subTag || "").toLowerCase();
-      return `<button type="button" class="chip-btn ${active ? "is-active" : ""}" data-select-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
-    }).join("");
+      return `<button type="button" class="chip-btn ${active ? "is-active" : ""}" aria-pressed="${active}" data-select-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
+    }).join(""));
 
     // Distractions panel
     const distPanel = document.getElementById("distractions-panel");
@@ -1795,8 +1384,8 @@
       timer.distractionCount > 0 ? `Nota (${timer.distractionCount})` : "Anotar";
 
     document.getElementById("dial-hint").textContent = isBreak
-      ? "Descansa la vista y muévete un poco. Recibirás aviso al terminar."
-      : "Cronómetro ascendente sin presión de cuenta regresiva. Detén el bloque cuando sientas fatiga.";
+      ? "Descansa la vista y muévete un poco. Te avisaremos cuando baje la marea."
+      : "El agua sube mientras te concentras. Detén el bloque cuando sientas fatiga.";
 
     renderActiveSessionSurface();
     renderTimerTickOnly();
@@ -1835,10 +1424,10 @@
     }
 
     document.getElementById("reflection-location-hint").hidden = !selectedLoc;
-    document.getElementById("reflection-locations-row").innerHTML = ordered.map((loc) => {
+    renderKeepingFocus(document.getElementById("reflection-locations-row"), ordered.map((loc) => {
       const active = selectedLoc.toLowerCase() === loc.toLowerCase();
-      return `<button type="button" class="chip-btn chip-location ${active ? "is-active" : ""}" data-select-location="${escapeHtml(loc)}">${escapeHtml(loc)}</button>`;
-    }).join("");
+      return `<button type="button" class="chip-btn chip-location ${active ? "is-active" : ""}" aria-pressed="${active}" data-select-location="${escapeHtml(loc)}">${escapeHtml(loc)}</button>`;
+    }).join(""));
 
     // Stars
     renderStarsContainer("reflection-stars", timer.reflectionQuality, (rating) => {
@@ -1855,16 +1444,27 @@
 
   function renderStarsContainer(containerId, currentValue, onSelect) {
     const container = document.getElementById(containerId);
-    container.innerHTML = [1, 2, 3, 4, 5].map((rating) => {
+    renderKeepingFocus(container, [1, 2, 3, 4, 5].map((rating) => {
       const filled = rating <= currentValue;
+      const checked = rating === currentValue;
       return `
-        <button type="button" class="star-btn ${filled ? "is-filled" : ""}" role="radio" aria-checked="${rating === currentValue}" aria-label="Calidad ${rating} de 5" data-star="${rating}">
+        <button type="button" class="star-btn ${filled ? "is-filled" : ""}" role="radio" aria-checked="${checked}" tabindex="${checked ? 0 : -1}" aria-label="${rating} de 5" data-star="${rating}">
           ${filled ? "★" : "☆"}
         </button>
       `;
-    }).join("");
+    }).join(""));
+    const select = (rating) => {
+      onSelect(rating);
+      container.querySelector(`[data-star="${rating}"]`).focus();
+    };
     container.querySelectorAll("[data-star]").forEach((btn) => {
-      btn.addEventListener("click", () => onSelect(Number(btn.dataset.star)));
+      btn.addEventListener("click", () => select(Number(btn.dataset.star)));
+      btn.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        select(clamp(currentValue + step, 1, 5));
+      });
     });
   }
 
@@ -1873,7 +1473,7 @@
    * ========================================================= */
   function renderStatsView() {
     document.querySelectorAll("#stats-period-bar [data-period]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.period === ui.statsPeriod);
+      setPressed(btn, btn.dataset.period === ui.statsPeriod);
     });
 
     const emptyEl = document.getElementById("stats-empty");
@@ -1890,28 +1490,29 @@
 
     const stats = computeStats(sessions, ui.statsPeriod, prefs.dailyGoalMinutes, prefs.breakRatioDivisor);
 
-    // 4 KPI Cards
+    // Resumen: una cifra principal y tres de apoyo
     document.getElementById("stats-kpi-grid").innerHTML = `
-      <div class="kpi-card">
-        <span class="kpi-label">Tiempo en flujo</span>
-        <strong class="kpi-value tabular">${formatDurationHuman(stats.totalFocusSeconds)}</strong>
-        <span class="kpi-sub tabular">${stats.sessionCount} sesiones</span>
+      <div class="kpi-main">
+        <strong>${formatDurationHuman(stats.totalFocusSeconds)}</strong>
+        <span>en flujo, ${stats.sessionCount} ${stats.sessionCount === 1 ? "sesión" : "sesiones"}</span>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Span real promedio</span>
-        <strong class="kpi-value tabular">${formatDurationHuman(stats.avgSessionFocusSeconds)}</strong>
-        <span class="kpi-sub tabular">Máx: ${formatDurationHuman(stats.longestSessionSeconds)}</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Descanso tomado</span>
-        <strong class="kpi-value tabular">${formatDurationHuman(stats.totalBreakSeconds)}</strong>
-        <span class="kpi-sub tabular">${stats.totalDistractions} distracciones</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-label">Calidad y racha</span>
-        <strong class="kpi-value tabular">${stats.sessionCount ? stats.avgFocusQuality.toFixed(1) : "0.0"} / 5</strong>
-        <span class="kpi-sub tabular">Racha: ${stats.currentStreakDays}d · Máx: ${stats.longestStreakDays}d</span>
-      </div>
+      <dl class="kpi-list">
+        <div>
+          <dt>Duración media</dt>
+          <dd>${formatDurationHuman(stats.avgSessionFocusSeconds)}</dd>
+          <dd class="kpi-sub">La más larga: ${formatDurationHuman(stats.longestSessionSeconds)}</dd>
+        </div>
+        <div>
+          <dt>Descanso tomado</dt>
+          <dd>${formatDurationHuman(stats.totalBreakSeconds)}</dd>
+          <dd class="kpi-sub">${stats.totalDistractions} ${stats.totalDistractions === 1 ? "distracción" : "distracciones"}</dd>
+        </div>
+        <div>
+          <dt>Calidad media</dt>
+          <dd>${stats.avgFocusQuality.toFixed(1)} / 5</dd>
+          <dd class="kpi-sub">Racha: ${stats.currentStreakDays} d (máxima ${stats.longestStreakDays} d)</dd>
+        </div>
+      </dl>
     `;
 
     // Weekly stacked SVG bar chart
@@ -1926,7 +1527,7 @@
           <span class="tabular meta-text">${item.sessionCount} · ${item.percent}%</span>
         </div>
         <div class="bar-track">
-          <div class="bar-fill ${item.stage.id === "STRUGGLE" ? "bar-fill-burgundy" : ""}" style="width:${item.percent}%"></div>
+          <div class="bar-fill" style="width:${item.percent}%;background:${item.stage.mark}"></div>
         </div>
       </div>
     `).join("");
@@ -1991,7 +1592,7 @@
       else if (day.focusMinutes >= stats.dailyGoalMinutes * 0.5) level = 2;
       else if (day.focusMinutes > 0) level = 1;
       const sel = ui.selectedHeatmapIndex === i ? "is-selected" : "";
-      return `<button type="button" class="hm-btn hm-${level} ${sel}" data-hm-idx="${i}" aria-label="${escapeHtml(day.dateLabel)}, ${day.focusMinutes} minutos">${day.dayNumber}</button>`;
+      return `<button type="button" class="hm-btn hm-${level} ${sel}" aria-pressed="${sel !== ""}" data-hm-idx="${i}" aria-label="${escapeHtml(day.dateLabel)}, ${day.focusMinutes} minutos${day.goalMet ? ", meta cumplida" : ""}">${day.dayNumber}</button>`;
     }).join("");
     hmEl.querySelectorAll("[data-hm-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1999,8 +1600,10 @@
         const day = stats.heatmapDays[ui.selectedHeatmapIndex];
         document.getElementById("heatmap-detail").textContent =
           `${day.dateLabel}: ${day.focusMinutes}m enfocados${day.goalMet ? " · ¡Meta cumplida!" : ""}`;
-        hmEl.querySelectorAll(".hm-btn").forEach((b) => b.classList.remove("is-selected"));
-        btn.classList.add("is-selected");
+        hmEl.querySelectorAll(".hm-btn").forEach((b) => {
+          b.classList.toggle("is-selected", b === btn);
+          b.setAttribute("aria-pressed", String(b === btn));
+        });
       });
     });
 
@@ -2050,12 +1653,26 @@
           <div class="list-row">
             <div class="list-row-main">
               <strong>${escapeHtml(t.tag)} <span class="meta-text">· ${getCategory(t.category).label}</span></strong>
-              <span class="meta-text tabular">${t.sessionCount} sesiones · promedio ${t.avgFocusMinutes}m</span>
+              <span class="meta-text tabular">${t.sessionCount} ${t.sessionCount === 1 ? "sesión" : "sesiones"}, promedio ${t.avgFocusMinutes}m</span>
             </div>
             <span class="list-row-val tabular">${t.totalMinutes}m</span>
           </div>
         `).join("")
       : `<p class="meta-text">Sin datos para este periodo.</p>`;
+  }
+
+  // Punto o barra de una gráfica SVG utilizable con ratón, toque y teclado.
+  function bindChartPoint(el, onShow, showOnFocus = true) {
+    el.addEventListener("click", onShow);
+    if (showOnFocus) {
+      el.addEventListener("mouseenter", onShow);
+      el.addEventListener("focus", onShow);
+    }
+    el.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      onShow();
+    });
   }
 
   function renderWeeklyChart(series) {
@@ -2065,6 +1682,9 @@
     const barW = 28;
     const step = (w - 40) / series.length;
 
+    const describe = (d) =>
+      `${d.dayLabel}: ${d.totalMinutes} min (Estudio ${d.studyMinutes}, Trabajo ${d.workMinutes}) en ${d.sessionCount} ses.`;
+
     const bars = series.map((d, i) => {
       const x = 28 + i * step + (step - barW) / 2;
       const studyH = (d.studyMinutes / maxMin) * 110;
@@ -2072,32 +1692,26 @@
       const yWork = 126 - workH;
       const yStudy = yWork - studyH;
       return `
-        <g data-weekly-idx="${i}" style="cursor:pointer">
-          <rect x="${x}" y="16" width="${barW}" height="110" rx="6" fill="rgba(255,255,255,0.03)"></rect>
-          ${workH > 0 ? `<rect x="${x}" y="${yWork}" width="${barW}" height="${workH}" rx="4" fill="#FBBF77"></rect>` : ""}
-          ${studyH > 0 ? `<rect x="${x}" y="${yStudy}" width="${barW}" height="${studyH}" rx="4" fill="#2DD4BF"></rect>` : ""}
-          <text x="${x + barW / 2}" y="148" text-anchor="middle" fill="#94B3B8" font-size="11.5">${d.dayLabel}</text>
+        <g class="chart-point" role="button" tabindex="0" aria-label="${describe(d)}" data-weekly-idx="${i}">
+          <rect x="${x}" y="16" width="${barW}" height="110" rx="6" class="chart-slot"></rect>
+          ${workH > 0 ? `<rect x="${x}" y="${yWork}" width="${barW}" height="${workH}" rx="4" fill="${WORK_COLOR}"></rect>` : ""}
+          ${studyH > 0 ? `<rect x="${x}" y="${yStudy}" width="${barW}" height="${studyH}" rx="4" fill="${STUDY_COLOR}"></rect>` : ""}
+          <text x="${x + barW / 2}" y="148" text-anchor="middle" class="chart-label" font-size="11.5">${d.dayLabel}</text>
         </g>
       `;
     }).join("");
 
     const container = document.getElementById("chart-weekly");
-    container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Actividad últimos 7 días">${bars}</svg>`;
+    container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="group" aria-label="Actividad de los últimos 7 días">${bars}</svg>`;
     container.querySelectorAll("[data-weekly-idx]").forEach((g) => {
-      const show = () => {
-        const d = series[Number(g.dataset.weeklyIdx)];
-        document.getElementById("chart-weekly-detail").textContent =
-          `${d.dayLabel}: ${d.totalMinutes}m total (Estudio ${d.studyMinutes}m · Trabajo ${d.workMinutes}m · ${d.sessionCount} ses.)`;
-      };
-      g.addEventListener("mouseenter", show);
-      g.addEventListener("click", show);
+      bindChartPoint(g, () => setText("chart-weekly-detail", describe(series[Number(g.dataset.weeklyIdx)])));
     });
   }
 
   function renderDonutChart(slices) {
     const container = document.getElementById("chart-donut");
-    document.getElementById("donut-location-btn").classList.toggle("is-active", ui.donutMode === "location");
-    document.getElementById("donut-tag-btn").classList.toggle("is-active", ui.donutMode === "tag");
+    setPressed(document.getElementById("donut-location-btn"), ui.donutMode === "location");
+    setPressed(document.getElementById("donut-tag-btn"), ui.donutMode === "tag");
 
     if (!slices.length) {
       container.innerHTML = `<p class="meta-text">Sin datos suficientes para ${ui.donutMode === "location" ? "lugar" : "etiqueta"}.</p>`;
@@ -2113,7 +1727,7 @@
     const arcs = slices.map((slice, i) => {
       const len = (slice.percent / 100) * circ;
       const color = DONUT_COLORS[i % DONUT_COLORS.length];
-      const svgArc = `<circle cx="78" cy="78" r="${radius}" fill="none" stroke="${color}" stroke-width="${i === ui.donutSelectedIndex ? 22 : 18}" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 78 78)" data-donut-idx="${i}" style="cursor:pointer"></circle>`;
+      const svgArc = `<circle cx="78" cy="78" r="${radius}" fill="none" stroke="${color}" stroke-width="${i === ui.donutSelectedIndex ? 22 : 18}" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 78 78)" data-donut-arc="${i}" style="cursor:pointer"></circle>`;
       offset += len;
       return svgArc;
     }).join("");
@@ -2121,7 +1735,7 @@
     const legend = slices.map((slice, i) => {
       const color = DONUT_COLORS[i % DONUT_COLORS.length];
       return `
-        <button type="button" class="donut-legend-btn ${i === ui.donutSelectedIndex ? "is-active" : ""}" data-donut-idx="${i}">
+        <button type="button" class="donut-legend-btn ${i === ui.donutSelectedIndex ? "is-active" : ""}" aria-pressed="${i === ui.donutSelectedIndex}" data-donut-idx="${i}">
           <span class="donut-legend-left">
             <span class="donut-dot" style="background:${color}"></span>
             <span>${escapeHtml(slice.label)}</span>
@@ -2131,10 +1745,10 @@
       `;
     }).join("");
 
-    container.innerHTML = `
-      <div class="donut-svg-wrap">
-        <svg viewBox="0 0 156 156" role="img" aria-label="Reparto del enfoque">
-          <circle cx="78" cy="78" r="${radius}" fill="none" stroke="#113740" stroke-width="18"></circle>
+    renderKeepingFocus(container, `
+      <div class="donut-svg-wrap" aria-hidden="true">
+        <svg viewBox="0 0 156 156">
+          <circle cx="78" cy="78" r="${radius}" fill="none" class="chart-track" stroke-width="18"></circle>
           ${arcs}
         </svg>
         <div class="donut-center">
@@ -2143,11 +1757,11 @@
         </div>
       </div>
       <div class="donut-legend">${legend}</div>
-    `;
+    `);
 
-    container.querySelectorAll("[data-donut-idx]").forEach((el) => {
+    container.querySelectorAll("[data-donut-idx], [data-donut-arc]").forEach((el) => {
       el.addEventListener("click", () => {
-        ui.donutSelectedIndex = Number(el.dataset.donutIdx);
+        ui.donutSelectedIndex = Number(el.dataset.donutIdx ?? el.dataset.donutArc);
         renderDonutChart(slices);
       });
     });
@@ -2156,7 +1770,7 @@
   function renderTrendChart(points) {
     const container = document.getElementById("chart-trend");
     const statusEl = document.getElementById("trend-status-label");
-    document.getElementById("trend-subtitle").textContent = `Últimos ${points.length} bloques · Toca un punto para ver detalle`;
+    document.getElementById("trend-subtitle").textContent = points.length === 1 ? "Último bloque" : `Últimos ${points.length} bloques`;
 
     if (points.length < 2) {
       statusEl.textContent = "";
@@ -2170,18 +1784,18 @@
     const diff = avg(secondHalf) - avg(firstHalf);
     if (diff >= 0.25) {
       statusEl.textContent = "Subiendo";
-      statusEl.style.color = "var(--enfoque)";
+      statusEl.style.color = "var(--focus)";
     } else if (diff <= -0.25) {
       statusEl.textContent = "En descenso";
-      statusEl.style.color = "var(--peligro)";
+      statusEl.style.color = "var(--danger)";
     } else {
       statusEl.textContent = "Estable";
-      statusEl.style.color = "var(--texto-suave)";
+      statusEl.style.color = "var(--text-muted)";
     }
 
     const w = 420;
     const h = 150;
-    const padX = 24;
+    const padX = 38;
     const padY = 20;
     const stepX = (w - padX * 2) / Math.max(1, points.length - 1);
     const coords = points.map((p, i) => ({
@@ -2191,27 +1805,28 @@
     }));
     const poly = coords.map((c) => `${c.x},${c.y}`).join(" ");
 
-    container.innerHTML = `
-      <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Tendencia de calidad">
+    const describe = (pt) =>
+      `${pt.taskTitle}, ${pt.location}: ${pt.focusMinutes} min, calidad ${pt.focusQuality} de 5, ${pt.stage.title}`;
+
+    renderKeepingFocus(container, `
+      <svg viewBox="0 0 ${w} ${h}" role="group" aria-label="Tendencia de calidad">
         ${[1, 3, 5].map((q) => {
           const y = padY + ((5 - q) / 4) * (h - padY * 2 - 12);
-          return `<line x1="${padX}" y1="${y}" x2="${w - padX}" y2="${y}" stroke="rgba(28,75,86,0.65)" stroke-dasharray="3 4"></line>
-                  <text x="6" y="${y + 4}" fill="#94B3B8" font-size="10">${q}★</text>`;
+          return `<line x1="${padX}" y1="${y}" x2="${w - padX}" y2="${y}" class="chart-grid" stroke-dasharray="3 4"></line>
+                  <text x="6" y="${y + 4}" class="chart-label" font-size="10">${q}★</text>`;
         }).join("")}
-        <polyline fill="none" stroke="#2DD4BF" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${poly}"></polyline>
+        <polyline fill="none" stroke="${STUDY_COLOR}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${poly}"></polyline>
         ${coords.map((c, i) => `
-          <circle cx="${c.x}" cy="${c.y}" r="${ui.selectedTrendIndex === i ? 7 : 4.5}" fill="${ui.selectedTrendIndex === i ? "#E6F4F1" : "#FBBF77"}" stroke="#03191E" stroke-width="1.5" data-trend-idx="${i}" style="cursor:pointer"></circle>
+          <circle cx="${c.x}" cy="${c.y}" r="${ui.selectedTrendIndex === i ? 7 : 4.5}" class="chart-point" role="button" tabindex="0" aria-label="${escapeHtml(describe(c.p))}" fill="${ui.selectedTrendIndex === i ? FOAM_COLOR : c.p.stage.mark}" stroke="${NIGHT_COLOR}" stroke-width="1.5" data-trend-idx="${i}"></circle>
         `).join("")}
       </svg>
-    `;
+    `);
     container.querySelectorAll("[data-trend-idx]").forEach((el) => {
-      el.addEventListener("click", () => {
+      bindChartPoint(el, () => {
         ui.selectedTrendIndex = Number(el.dataset.trendIdx);
-        const pt = points[ui.selectedTrendIndex];
-        document.getElementById("chart-trend-detail").textContent =
-          `${pt.indexLabel} · ${pt.taskTitle} (${pt.location}) · ${pt.focusMinutes}m · ★ ${pt.focusQuality}/5 · ${pt.stage.shortLabel}`;
+        setText("chart-trend-detail", describe(points[ui.selectedTrendIndex]));
         renderTrendChart(points);
-      });
+      }, false);
     });
   }
 
@@ -2222,15 +1837,19 @@
     const step = (w - 32) / buckets.length;
     const barW = 30;
 
+    const describe = (b) => b.sessionCount
+      ? `${b.label} (${b.rangeLabel}): ${b.totalMinutes} min, calidad ${b.avgQuality.toFixed(1)}, ${b.sessionCount} ses.`
+      : `${b.label} (${b.rangeLabel}): sin sesiones`;
+
     const bars = buckets.map((b, i) => {
       const x = 16 + i * step + (step - barW) / 2;
       const barH = (b.totalMinutes / maxMin) * 96;
       const y = 122 - barH;
       return `
-        <g data-hourly-idx="${i}" style="cursor:pointer">
-          <rect x="${x}" y="26" width="${barW}" height="96" rx="6" fill="rgba(255,255,255,0.03)"></rect>
-          ${barH > 0 ? `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="#2DD4BF"></rect>` : ""}
-          <text x="${x + barW / 2}" y="142" text-anchor="middle" fill="#94B3B8" font-size="10.5">${b.label}</text>
+        <g class="chart-point" role="button" tabindex="0" aria-label="${describe(b)}" data-hourly-idx="${i}">
+          <rect x="${x}" y="26" width="${barW}" height="96" rx="6" class="chart-slot"></rect>
+          ${barH > 0 ? `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="#2F93BD"></rect>` : ""}
+          <text x="${x + barW / 2}" y="142" text-anchor="middle" class="chart-label" font-size="10.5">${b.label}</text>
         </g>
       `;
     }).join("");
@@ -2245,27 +1864,20 @@
       .filter(Boolean);
 
     const line = pts.length >= 2
-      ? `<polyline fill="none" stroke="#FBBF77" stroke-width="2" points="${pts.map((p) => `${p.x},${p.y}`).join(" ")}"></polyline>`
+      ? `<polyline fill="none" stroke="${FOAM_COLOR}" pointer-events="none" stroke-width="2" points="${pts.map((p) => `${p.x},${p.y}`).join(" ")}"></polyline>`
       : "";
-    const dots = pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="#FBBF77"></circle>`).join("");
+    const dots = pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4" fill="${FOAM_COLOR}" pointer-events="none"></circle>`).join("");
 
     const container = document.getElementById("chart-hourly");
-    container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Ritmo por bloques horarios">${bars}${line}${dots}</svg>`;
+    container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="group" aria-label="Ritmo por bloques horarios">${bars}${line}${dots}</svg>`;
     container.querySelectorAll("[data-hourly-idx]").forEach((el) => {
-      const show = () => {
-        const b = buckets[Number(el.dataset.hourlyIdx)];
-        document.getElementById("chart-hourly-detail").textContent = b.sessionCount
-          ? `${b.label} (${b.rangeLabel}): ${b.totalMinutes}m · ★ ${b.avgQuality.toFixed(1)} · ${b.sessionCount} ses.`
-          : `${b.label} (${b.rangeLabel}): Sin sesiones`;
-      };
-      el.addEventListener("mouseenter", show);
-      el.addEventListener("click", show);
+      bindChartPoint(el, () => setText("chart-hourly-detail", describe(buckets[Number(el.dataset.hourlyIdx)])));
     });
   }
 
   function renderLocationsCard(insights) {
     document.querySelectorAll("#location-metric-bar [data-loc-metric]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.locMetric === ui.locationMetric);
+      setPressed(btn, btn.dataset.locMetric === ui.locationMetric);
     });
 
     const container = document.getElementById("chart-locations");
@@ -2318,12 +1930,60 @@
   /* =========================================================
    * 14. RENDER: HISTORIAL
    * ========================================================= */
+  function formatDayHeading(dayMillis) {
+    const today = startOfDayMillis(Date.now());
+    if (dayMillis === today) return "Hoy";
+    if (dayMillis === startOfDayMillis(today - FLOW_CONSTANTS.DAY_MILLIS / 2)) return "Ayer";
+    const text = new Date(dayMillis).toLocaleDateString("es", {
+      weekday: "long", day: "numeric", month: "long",
+      year: new Date(dayMillis).getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  function renderSessionRow(s) {
+    const stage = computeFlowStage(s.focusSeconds).currentStage;
+    const ended = new Date(s.endedAtMillis);
+    const time = `${String(ended.getHours()).padStart(2, "0")}:${String(ended.getMinutes()).padStart(2, "0")}`;
+    const pausedSecs = Number(s.pausedSeconds) || 0;
+    const details = [
+      s.actualBreakSeconds > 0
+        ? `Descanso ${formatDurationHuman(s.actualBreakSeconds)}${pausedSecs > 0 ? ` (pausa ${formatDurationHuman(pausedSecs)})` : ""}`
+        : "Sin descanso",
+      `Calidad ${s.focusQuality}/5`,
+    ];
+    if (s.distractionCount > 0) details.push(`${s.distractionCount} ${s.distractionCount === 1 ? "distracción" : "distracciones"}`);
+    const meta = [time, getCategory(s.category).label, s.subTag, (s.location || "").trim(), s.isManualEntry ? "Manual" : ""]
+      .filter(Boolean).map(escapeHtml).join(", ");
+    return `
+      <article class="session-row">
+        <span class="depth-gauge" role="img" aria-label="Llegaste a ${stage.title}" title="${stage.title}">
+          ${STAGES.map((st) => `<i style="${st.stepNumber <= stage.stepNumber ? `background:${st.mark}` : ""}"></i>`).join("")}
+        </span>
+        <div class="session-body">
+          <h3 class="session-title">${escapeHtml(s.taskTitle)}</h3>
+          <p class="session-meta">${meta}</p>
+          <p class="session-metrics">${details.map((d) => `<span>${d}</span>`).join("")}</p>
+          ${s.notes ? `<p class="session-notes">${escapeHtml(s.notes)}</p>` : ""}
+        </div>
+        <strong class="session-duration">${formatDurationHuman(s.focusSeconds)}</strong>
+        <button type="button" class="btn-delete-icon" data-delete-id="${escapeHtml(s.id)}" aria-label="Eliminar sesión ${escapeHtml(s.taskTitle)}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M9 6V4h6v2" />
+          </svg>
+        </button>
+      </article>
+    `;
+  }
+
   function renderHistoryView() {
     document.getElementById("history-count-label").textContent =
       `${sessions.length} ${sessions.length === 1 ? "bloque guardado" : "bloques guardados"} en este dispositivo`;
 
     document.querySelectorAll("#history-filter-bar [data-filter]").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.filter === ui.historyFilter);
+      setPressed(btn, btn.dataset.filter === ui.historyFilter);
     });
 
     const query = ui.historySearch.trim().toLowerCase();
@@ -2339,53 +1999,28 @@
     const listEl = document.getElementById("history-list");
     if (!filtered.length) {
       listEl.innerHTML = `
-        <div class="panel empty-state">
-          <p class="empty-desc">No hay sesiones que coincidan con el filtro.</p>
+        <div class="empty-state">
+          <p class="empty-desc">${sessions.length ? "Ninguna sesión coincide. Prueba con otra búsqueda o filtro." : "Aquí aparecerán tus bloques. Inicia uno en Enfoque o registra una sesión manual."}</p>
         </div>
       `;
       return;
     }
 
-    listEl.innerHTML = filtered.map((s) => {
-      const catLabel = getCategory(s.category).label;
-      const locText = (s.location || "").trim() ? ` · ${escapeHtml(s.location.trim())}` : "";
-      const pausedSecs = Number(s.pausedSeconds) || 0;
-      const breakText = s.actualBreakSeconds > 0
-        ? (pausedSecs > 0
-            ? `Desc. ${formatDurationHuman(s.actualBreakSeconds)} (pausa ${formatDurationHuman(pausedSecs)})`
-            : `Desc. ${formatDurationHuman(s.actualBreakSeconds)}`)
-        : "Sin descanso";
-      const manualTag = s.isManualEntry ? " · Manual" : "";
-      return `
-        <article class="session-card">
-          <div class="session-card-top">
-            <div>
-              <h2 class="session-title">${escapeHtml(s.taskTitle)}</h2>
-              <div class="session-meta">${formatDateTimeShort(s.endedAtMillis)} · ${catLabel} · ${escapeHtml(s.subTag)}${locText}${manualTag}</div>
-            </div>
-            <button type="button" class="btn-delete-icon" data-delete-id="${escapeHtml(s.id)}" aria-label="Eliminar sesión ${escapeHtml(s.taskTitle)}">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                <path d="M10 11v6" />
-                <path d="M14 11v6" />
-                <path d="M9 6V4h6v2" />
-              </svg>
-            </button>
-          </div>
-          <div class="session-metrics">
-            <strong class="accent-blue">Flujo ${formatDurationHuman(s.focusSeconds)}</strong>
-            <span aria-hidden="true">·</span>
-            <span>${breakText}</span>
-            <span aria-hidden="true">·</span>
-            <span class="accent-ice">★ ${s.focusQuality}/5</span>
-            <span aria-hidden="true">·</span>
-            <span>${s.distractionCount} dist.</span>
-          </div>
-          ${s.notes ? `<p class="session-notes">${escapeHtml(s.notes)}</p>` : ""}
-        </article>
-      `;
-    }).join("");
+    const days = new Map();
+    for (const s of [...filtered].sort((a, b) => b.endedAtMillis - a.endedAtMillis)) {
+      const key = startOfDayMillis(s.endedAtMillis);
+      if (!days.has(key)) days.set(key, []);
+      days.get(key).push(s);
+    }
+    listEl.innerHTML = [...days].map(([day, list]) => `
+      <section class="day-group">
+        <header class="day-head">
+          <h2>${formatDayHeading(day)}</h2>
+          <span>${formatDurationHuman(list.reduce((acc, s) => acc + s.focusSeconds, 0))} en flujo</span>
+        </header>
+        ${list.map(renderSessionRow).join("")}
+      </section>
+    `).join("");
 
     listEl.querySelectorAll("[data-delete-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2421,8 +2056,8 @@
       const rest = Math.max(1, Math.round(mins / div));
       return `
         <div class="formula-row" role="row">
-          <span>${mins} min de flujo</span>
-          <strong>${rest} min de descanso</strong>
+          <span role="cell">${mins} min de flujo</span>
+          <strong role="cell">${rest} min de descanso</strong>
         </div>
       `;
     }).join("");
@@ -2433,7 +2068,7 @@
    * ========================================================= */
   function renderSettingsModal() {
     document.querySelectorAll("#settings-ratio-options [data-divisor]").forEach((btn) => {
-      btn.classList.toggle("is-active", Number(btn.dataset.divisor) === prefs.breakRatioDivisor);
+      setPressed(btn, Number(btn.dataset.divisor) === prefs.breakRatioDivisor);
     });
     const goal = prefs.dailyGoalMinutes;
     document.getElementById("settings-daily-goal").value = String(goal);
@@ -2467,12 +2102,12 @@
 
   function renderAnimationPicker() {
     const grid = document.getElementById("animation-picker-grid");
-    grid.innerHTML = ANIMATIONS.map((a) => `
-      <button type="button" class="animation-option ${prefs.timerAnimation === a.id ? "is-active" : ""}" data-pick-anim="${a.id}">
+    renderKeepingFocus(grid, ANIMATIONS.map((a) => `
+      <button type="button" class="animation-option ${prefs.timerAnimation === a.id ? "is-active" : ""}" aria-pressed="${prefs.timerAnimation === a.id}" data-pick-anim="${a.id}">
         <strong>${escapeHtml(a.title)}</strong>
         <span>${escapeHtml(a.subtitle)}</span>
       </button>
-    `).join("");
+    `).join(""));
     grid.querySelectorAll("[data-pick-anim]").forEach((btn) => {
       btn.addEventListener("click", () => {
         prefs.timerAnimation = btn.dataset.pickAnim;
@@ -2492,6 +2127,7 @@
       const active = btn.dataset.tab === tab;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", String(active));
+      btn.tabIndex = active ? 0 : -1;
     });
     document.querySelectorAll(".view").forEach((view) => {
       const isMatch = view.id === `view-${tab}`;
@@ -2515,6 +2151,20 @@
     // Nav tabs
     document.querySelectorAll("[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      btn.addEventListener("keydown", (e) => {
+        const tabs = [...btn.parentElement.querySelectorAll("[data-tab]")];
+        const i = tabs.indexOf(btn);
+        const next = {
+          ArrowRight: tabs[(i + 1) % tabs.length],
+          ArrowLeft: tabs[(i - 1 + tabs.length) % tabs.length],
+          Home: tabs[0],
+          End: tabs[tabs.length - 1],
+        }[e.key];
+        if (!next) return;
+        e.preventDefault();
+        switchTab(next.dataset.tab);
+        next.focus();
+      });
     });
     document.querySelector("[data-nav-link='timer']").addEventListener("click", (e) => {
       e.preventDefault();
@@ -2543,9 +2193,7 @@
 
     // Controles del reloj grande (pantalla completa) y barra persistente
     document.getElementById("focus-minimize-btn").addEventListener("click", () => {
-      ui.focusOverlayMinimized = true;
-      renderActiveSessionSurface();
-      ensureCanvasLoop();
+      minimizeOverlay();
     });
     document.getElementById("focus-animation-btn").addEventListener("click", () => {
       renderAnimationPicker();
@@ -2845,8 +2493,8 @@
       ui.manualCategory = "STUDY";
       ui.manualQuality = 4;
       ui.manualBreakEdited = false;
-      document.getElementById("manual-cat-study").classList.add("is-active");
-      document.getElementById("manual-cat-work").classList.remove("is-active");
+      setPressed(document.getElementById("manual-cat-study"), true);
+      setPressed(document.getElementById("manual-cat-work"), false);
       document.getElementById("manual-title-input").value = "";
       document.getElementById("manual-focus-input").value = "40";
       document.getElementById("manual-break-input").value = String(Math.max(1, Math.round(40 / prefs.breakRatioDivisor)));
@@ -2865,14 +2513,14 @@
     });
     document.getElementById("manual-cat-study").addEventListener("click", () => {
       ui.manualCategory = "STUDY";
-      document.getElementById("manual-cat-study").classList.add("is-active");
-      document.getElementById("manual-cat-work").classList.remove("is-active");
+      setPressed(document.getElementById("manual-cat-study"), true);
+      setPressed(document.getElementById("manual-cat-work"), false);
       populateManualTags();
     });
     document.getElementById("manual-cat-work").addEventListener("click", () => {
       ui.manualCategory = "WORK";
-      document.getElementById("manual-cat-work").classList.add("is-active");
-      document.getElementById("manual-cat-study").classList.remove("is-active");
+      setPressed(document.getElementById("manual-cat-work"), true);
+      setPressed(document.getElementById("manual-cat-study"), false);
       populateManualTags();
     });
     document.getElementById("manual-focus-input").addEventListener("input", (e) => {
@@ -2939,20 +2587,19 @@
       if (typeof cb === "function") cb();
     });
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" && !document.getElementById("modal-backdrop").hidden) {
+        trapModalFocus(e);
+        return;
+      }
       if (e.key !== "Escape") return;
       if (!document.getElementById("modal-backdrop").hidden) {
         closeAllModals();
       } else if (isFocusOverlayVisible()) {
-        ui.focusOverlayMinimized = true;
-        renderActiveSessionSurface();
-        ensureCanvasLoop();
+        minimizeOverlay();
       }
     });
-    window.addEventListener("resize", () => {
-      if (isFocusOverlayVisible() && prefersReducedMotion) {
-        drawFlowAnimation(performance.now());
-      }
-    });
+    window.addEventListener("resize", ensureCanvasLoop);
+
     [
       ["task-title-input", "save-task-title-btn"],
       ["custom-tag-input", "save-custom-tag-btn"],
