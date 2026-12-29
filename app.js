@@ -8,13 +8,18 @@
     SESSIONS: "flowmodoro_sessions_v1",
     PREFS: "flowmodoro_prefs_v1",
     TIMER: "flowmodoro_active_timer_v1",
+    SYNC: "flowmodoro_sync_v1",
   };
+  const ACCOUNT_KEY = "flowmodoro_cuenta_v1";
 
   const {
     FLOW_CONSTANTS, CATEGORIES, DEFAULT_LOCATIONS, MAX_LOCATION_LENGTH, MAX_TAG_LENGTH, STAGES,
     clamp, startOfDayMillis, formatTimer, formatDurationHuman, getCategory,
     computeFlowStage, computeTideLevel, calculateEarnedBreakSeconds, recordedBreakSeconds, computeStats,
   } = globalThis.FlowLogic;
+  const {
+    ApiError, api, validateUser, validatePassword, validateName, pickPrefs, encodeData, decodeData, mergeData, fingerprint,
+  } = globalThis.FlowCloud;
 
   const ANIMATIONS = [
     { id: "AUTO", title: "Automática", subtitle: "Según categoría, etiqueta o descanso" },
@@ -75,7 +80,7 @@
   }
 
   /* =========================================================
-   * 4. ALMACENAMIENTO LOCAL (100% localStorage)
+   * 4. ALMACENAMIENTO LOCAL (localStorage)
    * ========================================================= */
   function defaultPrefs() {
     return {
@@ -136,42 +141,62 @@
   function saveJson(key, value) {
     try {
       window.localStorage.setItem(key, JSON.stringify(value));
+      return true;
     } catch {
-      // Silencioso si el navegador bloquea storage o está lleno
+      return false; // el navegador bloquea el almacenamiento o está lleno
     }
   }
 
-  function loadSessions() {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEYS.SESSIONS);
-      if (!raw) return [];
-      const arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr : [];
-    } catch {
-      return [];
+  // Cada cuenta tiene su propio espacio en el navegador; sin cuenta se usan las claves de siempre.
+  function spaceKey(name, owner) {
+    return owner ? `${STORAGE_KEYS[name]}:${owner.toLowerCase()}` : STORAGE_KEYS[name];
+  }
+
+  function readSpace(owner) {
+    const prefs = { ...defaultPrefs(), ...loadJson(spaceKey("PREFS", owner), {}) };
+    prefs.breakRatioDivisor = clamp(Number(prefs.breakRatioDivisor) || 5, 3, 8);
+    prefs.dailyGoalMinutes = clamp(Number(prefs.dailyGoalMinutes) || 120, 30, 600);
+    ["customTags", "dismissedTags", "savedLocations", "dismissedLocations"].forEach((key) => {
+      if (!Array.isArray(prefs[key])) prefs[key] = [];
+    });
+
+    const list = loadJson(spaceKey("SESSIONS", owner), []);
+    const timer = { ...defaultTimerState(), ...loadJson(spaceKey("TIMER", owner), {}) };
+    if (!Array.isArray(timer.distractionNotes)) timer.distractionNotes = [];
+    // Sincronizar categoría / divisor iniciales si está en IDLE
+    if (timer.phase === "IDLE") {
+      timer.category = prefs.selectedCategory === "WORK" ? "WORK" : "STUDY";
+      timer.subTag = prefs.selectedSubTag || "General";
+      timer.breakRatioDivisor = prefs.breakRatioDivisor;
     }
+    return {
+      prefs,
+      sessions: Array.isArray(list) ? list : [],
+      timer,
+      // version: última versión del servidor que conocemos. dirty: hay cambios sin subir.
+      // base y sent: huellas de lo último recibido y de lo último enviado.
+      sync: { version: null, dirty: false, mergeNext: false, base: "", sent: "", ...loadJson(spaceKey("SYNC", owner), {}) },
+    };
+  }
+
+  function removeSpace(owner) {
+    Object.keys(STORAGE_KEYS).forEach((name) => {
+      try { window.localStorage.removeItem(spaceKey(name, owner)); } catch {}
+    });
   }
 
   /* =========================================================
    * 5. ESTADO DE LA APLICACIÓN
    * ========================================================= */
-  let prefs = { ...defaultPrefs(), ...loadJson(STORAGE_KEYS.PREFS, {}) };
-  prefs.breakRatioDivisor = clamp(Number(prefs.breakRatioDivisor) || 5, 3, 8);
-  prefs.dailyGoalMinutes = clamp(Number(prefs.dailyGoalMinutes) || 120, 30, 600);
-  if (!Array.isArray(prefs.customTags)) prefs.customTags = [];
-  if (!Array.isArray(prefs.dismissedTags)) prefs.dismissedTags = [];
-  if (!Array.isArray(prefs.savedLocations)) prefs.savedLocations = [];
-  if (!Array.isArray(prefs.dismissedLocations)) prefs.dismissedLocations = [];
+  // { usuario, nombre, token, expira }. Sin token, la sesión caducó pero sus datos siguen a la vista.
+  let account = loadJson(ACCOUNT_KEY, null);
+  if (!account || !account.usuario) account = null;
 
-  let sessions = loadSessions();
-  let timer = { ...defaultTimerState(), ...loadJson(STORAGE_KEYS.TIMER, {}) };
-  if (!Array.isArray(timer.distractionNotes)) timer.distractionNotes = [];
+  let { prefs, sessions, timer, sync } = readSpace(owner());
+  let lastPrefsJson = JSON.stringify(pickPrefs(prefs));
 
-  // Sincronizar categoría / divisor iniciales si está en IDLE
-  if (timer.phase === "IDLE") {
-    timer.category = prefs.selectedCategory === "WORK" ? "WORK" : "STUDY";
-    timer.subTag = prefs.selectedSubTag || "General";
-    timer.breakRatioDivisor = prefs.breakRatioDivisor;
+  function owner() {
+    return account ? account.usuario : "";
   }
 
   let ui = {
@@ -190,6 +215,7 @@
     manualQuality: 4,
     manualBreakEdited: false,
     confirmCallback: null,
+    choiceDismiss: null,
     lastFocusedElement: null,
     announcedStage: null,
     titleBlinkInterval: null,
@@ -197,15 +223,25 @@
   };
 
   function persistPrefs() {
-    saveJson(STORAGE_KEYS.PREFS, prefs);
+    saveJson(spaceKey("PREFS", owner()), prefs);
+    const json = JSON.stringify(pickPrefs(prefs));
+    if (json !== lastPrefsJson) {
+      lastPrefsJson = json;
+      markDirty();
+    }
   }
 
   function persistSessions() {
-    saveJson(STORAGE_KEYS.SESSIONS, sessions);
+    saveJson(spaceKey("SESSIONS", owner()), sessions);
+    markDirty();
   }
 
   function persistTimer() {
-    saveJson(STORAGE_KEYS.TIMER, timer);
+    saveJson(spaceKey("TIMER", owner()), timer);
+  }
+
+  function persistSync() {
+    if (account) saveJson(spaceKey("SYNC", owner()), sync);
   }
 
   /* =========================================================
@@ -427,10 +463,30 @@
       m.hidden = true;
     });
     ui.confirmCallback = null;
+    const onDismiss = ui.choiceDismiss;
+    ui.choiceDismiss = null;
+    document.getElementById("auth-clave").value = "";
     syncInert();
     if (isFocusable(ui.lastFocusedElement)) ui.lastFocusedElement.focus();
     else rescueFocus("main-content");
     ui.lastFocusedElement = null;
+    if (onDismiss) onDismiss();
+  }
+
+  // Pregunta con varias respuestas. `onDismiss` se llama si se cierra sin elegir.
+  function openChoice(title, description, choices, onDismiss = null) {
+    document.getElementById("modal-choice-title").textContent = title;
+    document.getElementById("modal-choice-desc").textContent = description;
+    const container = document.getElementById("modal-choice-actions");
+    container.innerHTML = choices.map((c, i) =>
+      `<button type="button" class="btn btn-full ${i === 0 ? "btn-primary" : "btn-outline"}">${escapeHtml(c.label)}</button>`).join("");
+    [...container.children].forEach((btn, i) => btn.addEventListener("click", () => {
+      ui.choiceDismiss = null;
+      closeAllModals();
+      choices[i].action();
+    }));
+    openModal("modal-choice");
+    ui.choiceDismiss = onDismiss;
   }
 
   function trapModalFocus(e) {
@@ -2420,21 +2476,16 @@
     document.getElementById("clear-all-data-btn").addEventListener("click", () => {
       openConfirm(
         "Borrar todos los datos",
-        "Se eliminará permanentemente tu historial, etiquetas, lugares, estado del temporizador y ajustes guardados en este navegador.",
+        account
+          ? "Se eliminarán de este navegador el historial, los ajustes y el cronómetro de tu cuenta, y se cerrará la sesión. La copia guardada en tu cuenta no se borra."
+          : "Se eliminará permanentemente tu historial, etiquetas, lugares, estado del temporizador y ajustes guardados en este navegador.",
         "Sí, borrar todo",
         () => {
-          Object.values(STORAGE_KEYS).forEach((k) => {
-            try { window.localStorage.removeItem(k); } catch {}
-          });
-          prefs = defaultPrefs();
-          sessions = [];
-          timer = defaultTimerState();
-          ui.focusOverlayMinimized = false;
-          stopTitleBlink();
-          document.getElementById("break-alert-banner").hidden = true;
-          document.title = ui.defaultTitle;
+          removeSpace(owner());
+          if (account) closeSession();
+          else loadSpace();
           switchTab("timer");
-          showToast("Todos los datos locales fueron eliminados.");
+          showToast("Los datos se borraron de este navegador.");
         }
       );
     });
@@ -2626,17 +2677,459 @@
   }
 
   /* =========================================================
-   * 19. INICIALIZACIÓN
+   * 19. CUENTA Y SINCRONIZACIÓN
+   * ========================================================= */
+  const cloud = {
+    epoch: 0, // cambia al entrar o salir: descarta respuestas de una sesión anterior
+    revision: 0, // cambia con cada edición local
+    rest: {}, // datos de otras aplicaciones en el mismo objeto
+    busy: false,
+    running: null,
+    timeout: null,
+    retryAt: 0,
+    error: "",
+    blocked: false, // demasiado grande o inválido: esperar a que cambien los datos
+    conflict: null, // { datos, version } más reciente del servidor, pendiente de decidir
+    pendingPrompt: null, // "expired" | "conflict"
+  };
+  let authMode = "login";
+
+  function hasUserData(space) {
+    return space.sessions.length > 0
+      || JSON.stringify(pickPrefs(space.prefs)) !== JSON.stringify(pickPrefs(defaultPrefs()));
+  }
+
+  function markDirty() {
+    if (!account) return;
+    cloud.revision++;
+    cloud.blocked = false;
+    sync.dirty = true;
+    persistSync();
+    scheduleSync(2000);
+    renderAccount();
+  }
+
+  function scheduleSync(delay) {
+    window.clearTimeout(cloud.timeout);
+    if (!account || !account.token) return;
+    cloud.timeout = window.setTimeout(runSync, Math.max(delay, cloud.retryAt - Date.now()));
+  }
+
+  // Carga en memoria el espacio de la cuenta activa (o el de sin cuenta) y redibuja.
+  function loadSpace() {
+    ({ prefs, sessions, timer, sync } = readSpace(owner()));
+    lastPrefsJson = JSON.stringify(pickPrefs(prefs));
+    ui.announcedStage = null;
+    stopTitleBlink();
+    document.title = ui.defaultTitle;
+    document.getElementById("break-alert-banner").hidden = true;
+    switchTab(ui.activeTab);
+    renderAccount();
+  }
+
+  function replaceData(data) {
+    sessions = data.sessions;
+    prefs = { ...prefs, ...data.prefs };
+    lastPrefsJson = JSON.stringify(pickPrefs(prefs));
+    if (timer.phase === "IDLE") timer.breakRatioDivisor = prefs.breakRatioDivisor;
+    saveJson(spaceKey("SESSIONS", owner()), sessions);
+    saveJson(spaceKey("PREFS", owner()), prefs);
+    if (ui.activeTab === "timer" && timer.phase === "REFLECTION") renderReflection();
+    else switchTab(ui.activeTab);
+  }
+
+  // Aplica lo que hay en el servidor. Nunca sustituye cambios locales sin subir: para eso pregunta.
+  function receive(progress) {
+    const version = Number(progress?.version) || 0;
+    const { data, rest } = decodeData(progress?.datos);
+    if (version === sync.version) {
+      cloud.rest = rest;
+      return;
+    }
+    const mark = data ? fingerprint(data) : "";
+    if (data && (mark === sync.base || mark === sync.sent)) {
+      // Cambió la versión, pero no lo nuestro: escribió otra app o se perdió la respuesta de un guardado.
+      Object.assign(cloud, { rest });
+      Object.assign(sync, { version, base: mark });
+      persistSync();
+      return;
+    }
+    if (data && sync.dirty && !sync.mergeNext) {
+      cloud.conflict = { version, data, rest };
+      cloud.pendingPrompt = "conflict";
+      return;
+    }
+    cloud.rest = rest;
+    sync.version = version;
+    if (data && sync.dirty) replaceData(mergeData({ sessions, prefs }, data));
+    else if (data) replaceData(data);
+    else sync.dirty = hasUserData({ sessions, prefs });
+    sync.mergeNext = false;
+    sync.base = mark;
+    persistSync();
+  }
+
+  function runSync() {
+    window.clearTimeout(cloud.timeout);
+    if (!account || !account.token || cloud.conflict) return Promise.resolve();
+    if (!cloud.busy) cloud.running = syncNow();
+    return cloud.running;
+  }
+
+  async function syncNow() {
+    const { epoch } = cloud;
+    const { token } = account;
+    cloud.busy = true;
+    renderAccount();
+    try {
+      const progress = await api.getProgress(token);
+      if (epoch !== cloud.epoch) return;
+      receive(progress);
+      if (sync.dirty && !cloud.conflict && !cloud.blocked) {
+        const { revision } = cloud;
+        sync.sent = fingerprint({ sessions, prefs });
+        persistSync();
+        const saved = await api.putProgress(token, encodeData({ sessions, prefs }, cloud.rest), sync.version);
+        if (epoch !== cloud.epoch) return;
+        sync.version = Number(saved?.version) || sync.version + 1;
+        sync.base = sync.sent;
+        sync.dirty = revision !== cloud.revision;
+        persistSync();
+      }
+      if (!cloud.blocked) cloud.error = "";
+    } catch (error) {
+      if (epoch !== cloud.epoch) return;
+      handleSyncError(error);
+    } finally {
+      if (epoch === cloud.epoch) {
+        cloud.busy = false;
+        if (sync.dirty && !cloud.blocked && !cloud.conflict) scheduleSync(cloud.error ? 60000 : 2000);
+        renderAccount();
+      }
+    }
+  }
+
+  function handleSyncError(error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.status === 401) {
+      expireSession();
+      return;
+    }
+    if (error.status === 409) {
+      if (error.current) receive(error.current);
+      // Sin el detalle de lo guardado, el siguiente intento lo pide con GET.
+      return;
+    }
+    cloud.error = error.message;
+    if (error.status === 413 || error.status === 422) {
+      cloud.blocked = true;
+      cloud.error += " Todo sigue guardado en este navegador.";
+    }
+    if (error.status === 429) cloud.retryAt = Date.now() + (error.retryAfter || 60) * 1000;
+  }
+
+  function askConflict() {
+    const { conflict } = cloud;
+    if (!conflict) return;
+    const count = (n) => `${n} ${n === 1 ? "sesión" : "sesiones"}`;
+    const resolve = (choose) => () => {
+      if (cloud.conflict !== conflict) return;
+      cloud.conflict = null;
+      cloud.rest = conflict.rest;
+      sync.version = conflict.version;
+      choose();
+      persistSync();
+      runSync();
+    };
+    openChoice(
+      "Hay cambios en otro dispositivo",
+      `Tu cuenta tiene ${count(conflict.data.sessions.length)} y este navegador ${count(sessions.length)}, con cambios sin subir. Unir conserva las sesiones de ambos; si borraste alguna en uno solo, puede reaparecer.`,
+      [
+        { label: "Unir ambos", action: resolve(() => replaceData(mergeData({ sessions, prefs }, conflict.data))) },
+        { label: "Usar los de mi cuenta", action: resolve(() => { replaceData(conflict.data); sync.dirty = false; }) },
+        { label: "Usar los de este navegador", action: resolve(() => {}) },
+      ],
+      renderAccount
+    );
+  }
+
+  // Los avisos esperan a que termine el bloque: nunca interrumpen el enfoque.
+  function showPendingPrompt() {
+    if (!cloud.pendingPrompt || !document.getElementById("modal-backdrop").hidden) return;
+    if (timer.phase !== "IDLE" && timer.phase !== "BREAK") return;
+    const prompt = cloud.pendingPrompt;
+    cloud.pendingPrompt = null;
+    if (prompt === "conflict") askConflict();
+    else if (account && !account.token) openAuth("login", "Tu sesión caducó. Inicia sesión de nuevo para seguir guardando en tu cuenta.");
+  }
+
+  function resetCloud() {
+    window.clearTimeout(cloud.timeout);
+    Object.assign(cloud, {
+      epoch: cloud.epoch + 1, rest: {}, busy: false, retryAt: 0, error: "", blocked: false, conflict: null, pendingPrompt: null,
+    });
+  }
+
+  function expireSession() {
+    resetCloud();
+    account = { ...account, token: null, expira: null };
+    saveJson(ACCOUNT_KEY, account);
+    cloud.pendingPrompt = "expired";
+    renderAccount();
+  }
+
+  function closeSession() {
+    resetCloud();
+    account = null;
+    try { window.localStorage.removeItem(ACCOUNT_KEY); } catch {}
+    loadSpace();
+  }
+
+  // Pasa los datos de sin cuenta al espacio de la cuenta y solo entonces borra los originales.
+  function adoptGuestData() {
+    const guest = readSpace("");
+    const target = readSpace(owner());
+    const merged = hasUserData(target) ? mergeData(target, guest) : guest;
+    const stored = saveJson(spaceKey("SESSIONS", owner()), merged.sessions)
+      && saveJson(spaceKey("PREFS", owner()), { ...guest.prefs, ...merged.prefs })
+      && saveJson(spaceKey("SYNC", owner()), { ...target.sync, dirty: true, mergeNext: true });
+    if (!stored) {
+      showToast("El navegador no tiene espacio para pasar tus datos a la cuenta. Siguen guardados sin cuenta.");
+      return;
+    }
+    ["SESSIONS", "PREFS"].forEach((name) => {
+      try { window.localStorage.removeItem(STORAGE_KEYS[name]); } catch {}
+    });
+  }
+
+  // Un cronómetro en marcha sin cuenta sigue corriendo al entrar.
+  function adoptGuestTimer() {
+    if (readSpace("").timer.phase === "IDLE" || readSpace(owner()).timer.phase !== "IDLE") return;
+    const raw = loadJson(STORAGE_KEYS.TIMER, null);
+    if (raw && saveJson(spaceKey("TIMER", owner()), raw)) {
+      try { window.localStorage.removeItem(STORAGE_KEYS.TIMER); } catch {}
+    }
+  }
+
+  function startSession(session, isNew) {
+    resetCloud();
+    account = session;
+    const remembered = saveJson(ACCOUNT_KEY, account);
+    adoptGuestTimer();
+    const guest = readSpace("");
+    const hasGuestData = hasUserData(guest);
+    if (isNew && hasGuestData) adoptGuestData();
+    loadSpace();
+    closeAllModals();
+    const name = account.nombre || account.usuario;
+    if (!remembered) showToast(`Hola, ${name}. Este navegador no puede recordar tu sesión.`);
+    else showToast(isNew ? `Cuenta creada. Hola, ${name}.` : `Hola, ${name}.`);
+
+    if (isNew || !hasGuestData) {
+      runSync();
+      return;
+    }
+    const total = guest.sessions.length;
+    openChoice(
+      "Hay datos sin cuenta en este navegador",
+      `${total ? `Encontramos ${total} ${total === 1 ? "sesión" : "sesiones"}` : "Encontramos etiquetas o ajustes"} de cuando usabas Flowmodoro sin iniciar sesión. ¿Los añadimos a tu cuenta?`,
+      [
+        { label: "Añadir a mi cuenta", action: () => { adoptGuestData(); loadSpace(); runSync(); } },
+        { label: "Dejarlos aparte", action: runSync },
+      ],
+      runSync
+    );
+  }
+
+  function openAuth(mode, notice = "") {
+    authMode = mode;
+    const isRegister = mode === "registro";
+    document.getElementById("modal-auth-title").textContent = isRegister ? "Crear cuenta" : "Iniciar sesión";
+    document.getElementById("auth-notice").textContent = notice;
+    document.getElementById("auth-notice").hidden = !notice;
+    document.getElementById("auth-register-fields").hidden = !isRegister;
+    document.getElementById("auth-warning").hidden = !isRegister;
+    document.getElementById("auth-user-hint").hidden = !isRegister;
+    document.getElementById("auth-clave-hint").hidden = !isRegister;
+    document.getElementById("auth-submit").textContent = isRegister ? "Crear cuenta" : "Iniciar sesión";
+    document.getElementById("auth-switch-text").textContent = isRegister ? "¿Ya tienes cuenta?" : "¿Aún no tienes cuenta?";
+    document.getElementById("auth-switch").textContent = isRegister ? "Iniciar sesión" : "Crear cuenta";
+    const password = document.getElementById("auth-clave");
+    password.value = "";
+    password.autocomplete = isRegister ? "new-password" : "current-password";
+    setPasswordVisible(false);
+    const user = document.getElementById("auth-usuario");
+    if (!isRegister && account && !user.value) user.value = account.usuario;
+    setAuthErrors({});
+    openModal("modal-auth");
+    (user.value ? password : user).focus();
+  }
+
+  function setPasswordVisible(visible) {
+    document.getElementById("auth-clave").type = visible ? "text" : "password";
+    const btn = document.getElementById("auth-toggle-clave");
+    btn.textContent = visible ? "Ocultar" : "Mostrar";
+    btn.setAttribute("aria-label", visible ? "Ocultar contraseña" : "Mostrar contraseña");
+  }
+
+  function setAuthErrors(errors) {
+    ["usuario", "clave", "nombre"].forEach((field) => {
+      document.getElementById(`auth-${field}-error`).textContent = errors[field] || "";
+      document.getElementById(`auth-${field}`).setAttribute("aria-invalid", String(Boolean(errors[field])));
+    });
+    document.getElementById("auth-error").textContent = errors.form || "";
+    const first = ["usuario", "clave", "nombre"].find((field) => errors[field]);
+    if (first) document.getElementById(`auth-${first}`).focus();
+  }
+
+  async function submitAuth() {
+    const submit = document.getElementById("auth-submit");
+    if (submit.disabled) return;
+    const isRegister = authMode === "registro";
+    const user = document.getElementById("auth-usuario").value.trim();
+    const password = document.getElementById("auth-clave").value;
+    const name = document.getElementById("auth-nombre").value.trim();
+    const errors = isRegister
+      ? { usuario: validateUser(user), clave: validatePassword(password), nombre: validateName(name) }
+      : { usuario: user ? "" : "Escribe tu usuario.", clave: password ? "" : "Escribe tu contraseña." };
+    setAuthErrors(errors);
+    if (Object.values(errors).some(Boolean)) return;
+
+    const label = submit.textContent;
+    submit.disabled = true;
+    submit.textContent = "Conectando…";
+    try {
+      const session = isRegister ? await api.register(user, password, name) : await api.login(user, password);
+      document.getElementById("auth-form").reset();
+      startSession(session, isRegister);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (isRegister && error.status === 409) setAuthErrors({ usuario: error.message });
+      else setAuthErrors({ form: error.message });
+    } finally {
+      submit.disabled = false;
+      if (submit.textContent === "Conectando…") submit.textContent = label;
+    }
+  }
+
+  async function logout() {
+    const token = account?.token;
+    // Último intento de subir los cambios; si falla, quedan en el espacio de la cuenta.
+    if (token && cloud.busy) await cloud.running;
+    if (token && sync.dirty) await runSync();
+    const pending = sync.dirty;
+    if (!account) return;
+    closeSession();
+    showToast(pending
+      ? "Sesión cerrada. Hay cambios sin subir: se enviarán cuando vuelvas a entrar en este navegador."
+      : "Sesión cerrada.");
+    if (token) {
+      try { await api.logout(token); } catch { /* el token ya se olvidó aquí */ }
+    }
+  }
+
+  function syncStatusText() {
+    if (!account.token) return "Tu sesión caducó. Los cambios se guardan solo en este navegador.";
+    if (cloud.conflict) return "Hay cambios en otro dispositivo. Elige qué conservar.";
+    if (cloud.error) return cloud.error;
+    if (cloud.busy) return "Guardando en tu cuenta…";
+    return sync.dirty || sync.version === null ? "Hay cambios por subir." : "Todo está guardado en tu cuenta.";
+  }
+
+  function renderAccount() {
+    const name = account ? account.nombre || account.usuario : "";
+    setText("account-label", account && account.token ? name : "Entrar");
+    document.getElementById("open-account-btn").setAttribute("aria-label",
+      account && account.token ? `Cuenta de ${name}` : "Entrar en tu cuenta");
+    if (!account) return;
+    setText("account-name", name);
+    setText("account-user", `Usuario: ${account.usuario}`);
+    setText("account-status", syncStatusText());
+    setText("account-main-btn", !account.token ? "Iniciar sesión" : cloud.conflict ? "Elegir qué conservar" : "Guardar ahora");
+  }
+
+  async function checkSession() {
+    if (!account || !account.token) return;
+    const expiry = typeof account.expira === "string" ? Date.parse(account.expira) : NaN;
+    if (expiry <= Date.now()) {
+      expireSession();
+      return;
+    }
+    const { epoch } = cloud;
+    try {
+      const me = await api.me(account.token);
+      if (epoch !== cloud.epoch) return;
+      const user = me?.usuario && typeof me.usuario === "object" ? me.usuario : me;
+      if (user?.nombre) {
+        account.nombre = String(user.nombre);
+        saveJson(ACCOUNT_KEY, account);
+        renderAccount();
+      }
+    } catch (error) {
+      if (epoch !== cloud.epoch) return;
+      if (error.status === 401) {
+        expireSession();
+        return;
+      }
+      // Sin conexión o servidor caído: la sesión se conserva y se reintenta.
+    }
+    runSync();
+  }
+
+  function bindAccountEvents() {
+    document.getElementById("open-account-btn").addEventListener("click", () => {
+      if (!account) openAuth("login");
+      else {
+        renderAccount();
+        openModal("modal-account");
+      }
+    });
+    document.getElementById("auth-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitAuth();
+    });
+    document.getElementById("auth-switch").addEventListener("click", () =>
+      openAuth(authMode === "registro" ? "login" : "registro"));
+    document.getElementById("auth-toggle-clave").addEventListener("click", () =>
+      setPasswordVisible(document.getElementById("auth-clave").type === "password"));
+    document.getElementById("account-main-btn").addEventListener("click", () => {
+      if (!account) return;
+      if (!account.token) openAuth("login");
+      else if (cloud.conflict) askConflict();
+      else {
+        cloud.blocked = false;
+        runSync();
+      }
+    });
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      closeAllModals();
+      if (timer.phase === "IDLE") logout();
+      else {
+        openConfirm("Cerrar sesión", "Tienes un bloque en curso. Quedará guardado en tu cuenta en este navegador y lo verás al volver a entrar.", "Cerrar sesión", logout);
+      }
+    });
+    window.addEventListener("online", () => scheduleSync(500));
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) scheduleSync(500);
+    });
+  }
+
+  /* =========================================================
+   * 20. INICIALIZACIÓN
    * ========================================================= */
   bindEvents();
+  bindAccountEvents();
   renderTimerView();
   renderMethodView();
   ensureCanvasLoop();
+  renderAccount();
+  checkSession();
 
   // Ticker de refresco visual (el tiempo REAL siempre sale de Date.now())
   window.setInterval(() => {
     if (timer.phase === "FLOWING" || timer.phase === "PAUSED" || timer.phase === "BREAK") {
       renderTimerTickOnly();
     }
+    showPendingPrompt();
   }, 250);
 })();
