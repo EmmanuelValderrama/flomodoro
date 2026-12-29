@@ -105,12 +105,12 @@
         <div id="timer-active-layout">
           <!-- La marea: el agua sube una capa por etapa y el reloj flota sobre ella -->
           <div class="tide tide-view" id="tide-view">
-            <canvas class="tide-canvas" id="flow-canvas" aria-hidden="true"></canvas>
+            <div class="tide-photo" aria-hidden="true"></div>
+      <canvas class="tide-canvas" id="flow-canvas" aria-hidden="true"></canvas>
             <div class="tide-top">
               <span class="tide-phase" id="dial-phase-label">Listo para fluir</span>
               <button type="button" class="text-action-btn" id="open-animation-picker-btn">
-                <span class="sr-only">Cambiar animación visual:</span>
-                <span id="dial-animation-label">Automática</span>
+                Fondo y animación
               </button>
             </div>
             <ul class="tide-marks" id="tide-marks" aria-label="Etapas del flujo"></ul>
@@ -695,6 +695,7 @@
 
     <!-- ==================== MODO ENFOQUE PANTALLA COMPLETA ==================== -->
     <section id="focus-overlay" class="focus-overlay tide" aria-label="Reloj de concentración en pantalla completa" hidden>
+      <div class="tide-photo" aria-hidden="true"></div>
       <canvas class="tide-canvas" id="focus-ambient-canvas" aria-hidden="true"></canvas>
       <div class="tide-top">
         <div class="focus-top-info">
@@ -704,8 +705,7 @@
         </div>
         <div class="focus-top-actions">
           <button type="button" class="text-action-btn" id="focus-animation-btn">
-            <span class="sr-only">Cambiar animación visual:</span>
-            <span id="focus-animation-label">Automática</span>
+            Fondo y animación
           </button>
           <button type="button" class="btn btn-outline btn-sm" id="focus-minimize-btn">Minimizar</button>
         </div>
@@ -850,11 +850,13 @@
       <!-- Modal Selector de animación -->
       <div class="modal-dialog modal-wide" id="modal-animation" role="dialog" aria-modal="true" aria-labelledby="modal-animation-title" hidden>
         <div class="modal-head-row">
-          <h2 id="modal-animation-title" class="modal-title">Animación del cronómetro</h2>
+          <h2 id="modal-animation-title" class="modal-title">Fondo y animación</h2>
           <button type="button" class="icon-close-btn" data-close-modal aria-label="Cerrar">×</button>
         </div>
-        <p class="modal-desc">El modo automático cambia la visualización según tu categoría, etiqueta o descanso.</p>
-        <div id="animation-picker-grid" class="animation-grid"></div>
+        <h3 class="card-title-sm">Fondo</h3>
+        <div id="background-picker-grid" class="background-grid" role="group" aria-label="Fondo"></div>
+        <h3 class="card-title-sm">Animación</h3>
+        <div id="animation-picker-grid" class="animation-grid" role="group" aria-label="Animación"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-primary" data-close-modal>Listo</button>
         </div>
@@ -910,6 +912,11 @@
             <span>4h</span>
             <span>8h</span>
           </div>
+        </div>
+
+        <div class="settings-group">
+          <span class="field-label">Aspecto</span>
+          <button type="button" class="btn btn-outline btn-full" id="settings-scene-btn">Cambiar fondo y animación</button>
         </div>
 
         <div class="settings-group settings-switches">
@@ -1100,6 +1107,7 @@
 
     <script src="logic.js" defer></script>
     <script src="cuenta.js" defer></script>
+    <script src="fondos.js" defer></script>
     <script src="app.js" defer></script>
   </body>
 </html>

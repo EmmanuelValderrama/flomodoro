@@ -648,6 +648,67 @@ dd {
   height: clamp(540px, calc(100dvh - var(--header-height) - var(--bottom-nav-height) - 76px), 780px);
 }
 
+/* La foto elegida, con un velo nocturno y un movimiento muy lento */
+.tide-photo {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-size: cover;
+  opacity: 0;
+  transition: opacity 500ms var(--ease);
+  animation: photoDrift 70s ease-in-out infinite alternate;
+}
+
+.tide-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(9, 16, 38, 0.72), rgba(9, 16, 38, 0.24) 130px, rgba(9, 16, 38, 0.18));
+}
+
+.has-photo .tide-photo {
+  opacity: 1;
+}
+
+@keyframes photoDrift {
+  to {
+    transform: scale(1.08);
+  }
+}
+
+.has-photo .tide-top,
+.has-photo .tide-readout,
+.has-photo .tide-mark:not(.is-submerged) {
+  text-shadow: 0 1px 10px rgba(9, 16, 38, 0.85);
+}
+
+.has-photo .tide-mark:not(.is-submerged) {
+  padding: 3px 9px;
+  margin-right: -9px;
+  border-radius: 999px;
+  background: rgba(9, 16, 38, 0.6);
+}
+
+.has-photo .tide-phase,
+.has-photo .focus-meta-text,
+.has-photo .tide-next,
+.has-photo .tide-mark:not(.is-submerged) {
+  color: var(--foam);
+}
+
+.has-photo:not(.is-break) .tide-earned {
+  color: #FFC4AE;
+}
+
+.has-photo .tide-top .btn-outline {
+  background: rgba(9, 16, 38, 0.5);
+  border-color: var(--foam);
+}
+
+.has-photo .tide-top .text-action-btn {
+  color: var(--foam);
+}
+
 .tide-canvas {
   position: absolute;
   inset: 0;
@@ -1866,6 +1927,55 @@ body.has-focus-overlay {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.background-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 12px 10px;
+}
+
+.background-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.background-option img,
+.background-tide {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  border-radius: 10px;
+  outline: 3px solid transparent;
+  outline-offset: -3px;
+}
+
+.background-tide {
+  background: linear-gradient(var(--night) 45%, var(--stage-3) 45% 60%, var(--stage-2) 60% 78%, var(--stage-1) 78%);
+}
+
+.background-option:hover img,
+.background-option:hover .background-tide {
+  outline-color: var(--foam);
+}
+
+.background-option.is-active {
+  color: var(--focus);
+  font-weight: 700;
+}
+
+.background-option.is-active img,
+.background-option.is-active .background-tide {
+  outline-color: var(--focus);
 }
 
 .ratio-options,
