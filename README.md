@@ -4,7 +4,7 @@ Versión web de la app Android **Método Flowmodoro**. Es HTML, CSS y JavaScript
 
 ## Características
 
-- **La marea:** el agua sube una capa por cada etapa de concentración (0, 10, 20 y 40 min) y baja durante el descanso. El reloj flota sobre ella.
+- **La marea:** el agua sube una capa por cada etapa de concentración (0, 10, 20 y 40 min) y baja durante las pausas y el descanso. El reloj flota sobre ella.
 - **Cronómetro preciso** con `Date.now()`, sin desfase en segundo plano, y pantalla completa con 10 animaciones.
 - **Descansos proporcionales** (`1:4`, `1:5`, `1:6`), descanso largo sugerido tras 90 min y extensión de 2 min. Si olvidas terminar un descanso, solo se registra lo programado.
 - **Estadísticas e historial** con gráficas, calendario de 30 días, curva de fatiga, rendimiento por lugar y registro manual.

@@ -614,7 +614,7 @@
    * ========================================================= */
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   let lastFrameTime = 0;
-  let waveClock = 0; // avanza con el oleaje y se detiene en pausa
+  let waveClock = 0; // avanza con el oleaje, más lento en pausa
   let tideLevel = 0; // nivel dibujado, que persigue suavemente al nivel real
 
   // Los dos relojes (vista normal y pantalla completa) son la misma escena con otro tamaño.
@@ -833,7 +833,14 @@
       const remaining = Math.max(0, timer.breakEndWallMillis - Date.now()) / 1000;
       return start * clamp(remaining / Math.max(1, timer.breakTotalSeconds), 0, 1);
     }
-    return computeTideLevel(getElapsedFocusMillis() / 1000);
+    const focusSeconds = getElapsedFocusMillis() / 1000;
+    const level = computeTideLevel(focusSeconds);
+    if (timer.phase === "PAUSED" && timer.pauseSegmentStartWall > 0) {
+      // La pausa cuenta como descanso: la marea baja en lo que dura el descanso ganado.
+      const paused = Math.max(0, Date.now() - timer.pauseSegmentStartWall) / 1000;
+      return level * (1 - clamp(paused / Math.max(1, calculateEarnedBreakSeconds(focusSeconds, timer.breakRatioDivisor)), 0, 1));
+    }
+    return level;
   }
 
   function drawWaterBand(c, w, h, surface, amp, seed, color) {
@@ -920,7 +927,7 @@
     const isBreak = timer.phase === "BREAK";
     const dt = lastFrameTime ? Math.min(0.1, (timestamp - lastFrameTime) / 1000) : 0;
     lastFrameTime = timestamp;
-    if (!reduced && timer.phase !== "PAUSED") waveClock += dt * (timer.phase === "IDLE" ? 0.5 : 1);
+    if (!reduced) waveClock += dt * (timer.phase === "IDLE" || timer.phase === "PAUSED" ? 0.5 : 1);
 
     const target = getTargetTideLevel();
     tideLevel = reduced || Math.abs(target - tideLevel) < 0.0005
@@ -982,8 +989,8 @@
         anim.title;
 
       const isPaused = timer.phase === "PAUSED";
-      document.getElementById("focus-pause-icon").hidden = isPaused;
-      document.getElementById("focus-resume-icon").hidden = !isPaused;
+      document.getElementById("focus-pause-icon").toggleAttribute("hidden", isPaused);
+      document.getElementById("focus-resume-icon").toggleAttribute("hidden", !isPaused);
       document.getElementById("focus-pause-caption").textContent = isPaused ? "Seguir" : "Pausa";
       document.getElementById("focus-pause-resume-btn").setAttribute("aria-label", isPaused ? "Reanudar flujo" : "Pausar flujo");
       document.getElementById("focus-distraction-caption").textContent =
@@ -1425,13 +1432,13 @@
     const pauseCaption = document.getElementById("pause-resume-caption");
     const pauseBtn = document.getElementById("pause-resume-btn");
     if (timer.phase === "PAUSED") {
-      pauseIcon.hidden = true;
-      resumeIcon.hidden = false;
+      pauseIcon.toggleAttribute("hidden", true);
+      resumeIcon.toggleAttribute("hidden", false);
       pauseCaption.textContent = "Seguir";
       pauseBtn.setAttribute("aria-label", "Reanudar flujo");
     } else {
-      pauseIcon.hidden = false;
-      resumeIcon.hidden = true;
+      pauseIcon.toggleAttribute("hidden", false);
+      resumeIcon.toggleAttribute("hidden", true);
       pauseCaption.textContent = "Pausa";
       pauseBtn.setAttribute("aria-label", "Pausar flujo");
     }
