@@ -143,6 +143,16 @@
     return Math.max(FLOW_CONSTANTS.MIN_BREAK_SECONDS, Math.round(focusSeconds / safeDivisor));
   }
 
+  // El historial guarda descanso y pausas juntos en `actualBreakSeconds` (formato original, también en la
+  // cuenta). Las pausas son tiempo perdido, así que el descanso de verdad es lo que queda al quitarlas.
+  function getLostSeconds(session) {
+    return Math.max(0, Number(session.pausedSeconds) || 0);
+  }
+
+  function getRestSeconds(session) {
+    return Math.max(0, (Number(session.actualBreakSeconds) || 0) - getLostSeconds(session));
+  }
+
   function computeLocationInsights(sessions) {
     const withLoc = sessions.filter((s) => (s.location || "").trim().length > 0);
     if (!withLoc.length) return [];
@@ -327,7 +337,9 @@
 
     const filtered = allSessions.filter((s) => s.endedAtMillis >= periodStart);
     const totalFocusSeconds = filtered.reduce((acc, s) => acc + s.focusSeconds, 0);
-    const totalBreakSeconds = filtered.reduce((acc, s) => acc + s.actualBreakSeconds, 0);
+    const totalBreakSeconds = filtered.reduce((acc, s) => acc + getRestSeconds(s), 0);
+    const totalLostSeconds = filtered.reduce((acc, s) => acc + getLostSeconds(s), 0);
+    const lostShare = (lost, focus) => (lost > 0 ? Math.round((lost / (lost + focus)) * 100) : 0);
     const totalEarnedBreakSeconds = filtered.reduce((acc, s) => acc + s.earnedBreakSeconds, 0);
     const breakAdherencePercent = totalEarnedBreakSeconds > 0
       ? clamp(Math.floor((totalBreakSeconds / totalEarnedBreakSeconds) * 100), 0, 999)
@@ -470,6 +482,7 @@
         studyMinutes,
         workMinutes,
         totalMinutes: studyMinutes + workMinutes,
+        lostMinutes: Math.floor(daySessions.reduce((a, s) => a + getLostSeconds(s), 0) / 60),
         sessionCount: daySessions.length,
       });
     }
@@ -483,12 +496,15 @@
     const timeOfDayInsights = slotDefs.map((sd) => {
       const grp = filtered.filter((s) => sd.match(new Date(s.startedAtMillis).getHours()));
       const total = grp.reduce((a, s) => a + s.focusSeconds, 0);
+      const lost = grp.reduce((a, s) => a + getLostSeconds(s), 0);
       const avg = grp.length ? total / grp.length : 0;
       return {
         slotName: sd.key,
         hoursRange: sd.range,
         avgFocusMinutes: Math.floor(avg / 60),
         totalFocusMinutes: Math.floor(total / 60),
+        lostSeconds: lost,
+        lostPercent: lostShare(lost, total),
         sessionCount: grp.length,
       };
     });
@@ -521,6 +537,8 @@
     return {
       totalFocusSeconds,
       totalBreakSeconds,
+      totalLostSeconds,
+      pausedSessionCount: filtered.filter((s) => getLostSeconds(s) > 0).length,
       totalEarnedBreakSeconds,
       breakAdherencePercent,
       breakRatioDivisor,
@@ -580,6 +598,8 @@
     computeTideLevel,
     calculateEarnedBreakSeconds,
     recordedBreakSeconds,
+    getLostSeconds,
+    getRestSeconds,
     computeStreakDays,
     computeLongestStreakDays,
     computeStats,

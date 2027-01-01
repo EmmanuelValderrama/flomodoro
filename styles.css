@@ -23,6 +23,8 @@
   --stage-3: #259C9E;
   --stage-4: #63D2B4;
   --rest: #FF9B7A; /* reservado para el descanso */
+  --lost: #A06CD5; /* tiempo perdido en pausas */
+  --lost-text: #DCC2F7;
   --foam: #E8F3F1;
 
   --surface: #18264C;
@@ -696,7 +698,6 @@ dd {
   color: var(--foam);
 }
 
-.tide.has-photo.is-paused .tide-phase,
 .has-photo:not(.is-break) .tide-earned {
   color: #FFC4AE;
 }
@@ -787,6 +788,13 @@ dd {
 
 .is-break .tide-earned {
   color: var(--foam);
+}
+
+.tide.is-losing .tide-phase,
+.tide.is-losing .tide-stage,
+.tide.is-losing .timer-digits,
+.tide.is-losing .tide-earned {
+  color: var(--lost-text);
 }
 
 .tide-marks {
@@ -1009,10 +1017,6 @@ body.has-focus-overlay {
 
 .focus-top-info .tide-phase {
   line-height: 1.4;
-}
-
-.focus-overlay.is-paused .tide-phase {
-  color: var(--rest);
 }
 
 .focus-task-title {
@@ -1284,6 +1288,10 @@ body.has-focus-overlay {
   border-radius: 50%;
 }
 
+.swatch-lost {
+  background: var(--lost);
+}
+
 .swatch-study {
   background: var(--focus);
 }
@@ -1325,6 +1333,36 @@ body.has-focus-overlay {
 .split-bar {
   display: flex;
   gap: 2px;
+}
+
+.time-use-bar {
+  height: 20px;
+}
+
+.time-use-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  margin: 14px 0 24px;
+}
+
+.time-use-list dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.time-use-list dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.time-use-title {
+  margin: 0 0 10px;
+  font-size: 1rem;
 }
 
 .split-study {
