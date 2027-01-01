@@ -346,6 +346,12 @@
           <!-- KPI Grid -->
           <div class="kpi-grid" id="stats-kpi-grid"></div>
 
+          <article class="panel chart-card" id="stats-comparison-card">
+            <h2 class="card-title">¿Vas mejorando?</h2>
+            <p class="card-subtitle" id="comparison-subtitle"></p>
+            <div class="comparison-grid" id="stats-comparison"></div>
+          </article>
+
           <!-- Grid principal 2 columnas en escritorio -->
           <div class="stats-grid-2col">
             <article class="panel chart-card">
@@ -509,6 +515,34 @@
               <div id="stats-top-tags" class="stack-gap-sm"></div>
             </article>
           </div>
+
+          <!-- Progreso a largo plazo: no depende del periodo elegido -->
+          <div class="stats-grid-2col">
+            <article class="panel chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Últimas 12 semanas</h2>
+                  <p class="card-subtitle">Tiempo enfocado por semana, de lunes a domingo</p>
+                </div>
+                <span class="meta-text tabular" id="weeks-average-label"></span>
+              </div>
+              <div id="chart-weeks" class="chart-area"></div>
+              <p class="chart-detail meta-text" id="chart-weeks-detail">Toca o pasa el cursor sobre una semana para ver el detalle.</p>
+            </article>
+
+            <article class="panel chart-card">
+              <h2 class="card-title">Tus récords</h2>
+              <p class="card-subtitle">De todo tu historial</p>
+              <dl class="kpi-list records-list" id="stats-records"></dl>
+            </article>
+          </div>
+
+          <article class="panel chart-card">
+            <h2 class="card-title">Tu semana típica</h2>
+            <p class="card-subtitle">Media de enfoque por día en las últimas 8 semanas, con los días sin sesiones incluidos</p>
+            <div id="chart-weekdays"></div>
+            <p class="chart-detail meta-text" id="weekdays-hint"></p>
+          </article>
         </div>
       </section>
 
