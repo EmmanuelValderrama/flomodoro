@@ -55,3 +55,14 @@ test('las estadísticas suman el periodo elegido', () => {
   assert.equal(L.computeStats(list, 'ALL', 120, 5).sessionCount, 3);
   assert.equal(L.computeStats([], 'WEEK', 120, 5).sessionCount, 0);
 });
+
+test('las pausas son tiempo perdido y no descanso, también en sesiones antiguas', () => {
+  const s = session({focusSeconds: 2400, earnedBreakSeconds: 480, actualBreakSeconds: 480 + 600, pausedSeconds: 600});
+  const stats = L.computeStats([s, session()], 'TODAY', 120, 5);
+  assert.equal(stats.totalBreakSeconds, 780);
+  assert.equal(stats.breakAdherencePercent, 100);
+  assert.equal(stats.totalLostSeconds, 600);
+  assert.equal(stats.pausedSessionCount, 1);
+  assert.equal(stats.dailySeries.at(-1).lostMinutes, 10);
+  assert.equal(stats.timeOfDayInsights.reduce((a, b) => a + b.lostSeconds, 0), 600);
+});

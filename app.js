@@ -15,7 +15,7 @@
   const {
     FLOW_CONSTANTS, CATEGORIES, DEFAULT_LOCATIONS, MAX_LOCATION_LENGTH, MAX_TAG_LENGTH, STAGES,
     clamp, startOfDayMillis, formatTimer, formatDurationHuman, getCategory,
-    computeFlowStage, computeTideLevel, calculateEarnedBreakSeconds, recordedBreakSeconds, computeStats,
+    computeFlowStage, computeTideLevel, calculateEarnedBreakSeconds, recordedBreakSeconds, getLostSeconds, getRestSeconds, computeStats,
   } = globalThis.FlowLogic;
   const {
     ApiError, api, validateUser, validatePassword, validateName, pickPrefs, encodeData, decodeData, mergeData, fingerprint,
@@ -40,6 +40,8 @@
 
   const STUDY_COLOR = "#63D2B4";
   const WORK_COLOR = "#8DB8F0";
+  const REST_COLOR = "#FF9B7A";
+  const LOST_COLOR = "#A06CD5"; // tiempo perdido en pausas
   const NIGHT_COLOR = "#101B3B";
   const DEEP_COLOR = "#1A3160";
   const FOAM_COLOR = "#E8F3F1";
@@ -838,11 +840,6 @@
     targetCtx.restore();
   }
 
-  // La pausa cuenta como descanso y se ve igual: atardecer, coral y la misma animación.
-  function isResting() {
-    return timer.phase === "BREAK" || timer.phase === "PAUSED";
-  }
-
   // El nivel que debería tener el agua ahora mismo, de 0 a 1.
   function getTargetTideLevel() {
     if (timer.phase === "BREAK") {
@@ -853,7 +850,7 @@
     const focusSeconds = getElapsedFocusMillis() / 1000;
     const level = computeTideLevel(focusSeconds);
     if (timer.phase === "PAUSED" && timer.pauseSegmentStartWall > 0) {
-      // La pausa cuenta como descanso: la marea baja en lo que dura el descanso ganado.
+      // En pausa la marea baja al ritmo en que lo haría el descanso ganado.
       const paused = Math.max(0, Date.now() - timer.pauseSegmentStartWall) / 1000;
       return level * (1 - clamp(paused / Math.max(1, calculateEarnedBreakSeconds(focusSeconds, timer.breakRatioDivisor)), 0, 1));
     }
@@ -876,15 +873,15 @@
   }
 
   // Sombra suave que acompaña al reloj para que se lea sobre cualquier foto.
-  function drawReadoutShade(c, w, centerY, height, resting) {
+  function drawReadoutShade(c, w, centerY, height, strong) {
     const rx = Math.min(w * 0.75, 520);
     const ry = height * 1.05;
     c.save();
     c.translate(w / 2, centerY);
     c.scale(1, ry / rx);
     const shade = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-    shade.addColorStop(0, `rgba(9, 16, 38, ${resting ? 0.8 : 0.7})`);
-    shade.addColorStop(0.5, `rgba(9, 16, 38, ${resting ? 0.7 : 0.58})`);
+    shade.addColorStop(0, `rgba(9, 16, 38, ${strong ? 0.8 : 0.7})`);
+    shade.addColorStop(0.5, `rgba(9, 16, 38, ${strong ? 0.7 : 0.58})`);
     shade.addColorStop(1, "rgba(9, 16, 38, 0)");
     c.fillStyle = shade;
     c.fillRect(-rx, -rx, rx * 2, rx * 2);
@@ -916,7 +913,7 @@
     });
   }
 
-  function drawTide(tide, anim, resting) {
+  function drawTide(tide, anim, resting, losing) {
     const w = tide.root.clientWidth;
     const h = tide.root.clientHeight;
     if (!w || !h) return;
@@ -937,24 +934,26 @@
     c.clearRect(0, 0, w, h); // detrás está la noche o la foto (.tide-photo)
     const hasPhoto = tide.root.classList.contains("has-photo");
 
-    if (resting) {
-      // Atardecer: el coral solo aparece en el descanso y la pausa.
+    if (resting || losing) {
+      // Atardecer coral en el descanso; violeta mientras una pausa se lleva el flujo.
+      const glow = resting ? "255, 155, 122" : "160, 108, 213";
       const dusk = c.createLinearGradient(0, surface - h * 0.5, 0, surface + 10);
-      dusk.addColorStop(0, "rgba(255, 155, 122, 0)");
-      dusk.addColorStop(1, "rgba(255, 155, 122, 0.3)");
+      dusk.addColorStop(0, `rgba(${glow}, 0)`);
+      dusk.addColorStop(1, `rgba(${glow}, 0.3)`);
       c.fillStyle = dusk;
       c.fillRect(0, 0, w, h);
     }
 
     const readoutCenter = surface - gap - readoutH / 2;
     drawAmbient(c, w, h, waveClock, anim.id);
-    if (hasPhoto) drawReadoutShade(c, w, readoutCenter, readoutH, resting);
+    if (hasPhoto) drawReadoutShade(c, w, readoutCenter, readoutH, resting || losing);
     c.globalAlpha = 0.5;
     renderAnimationScene(c, w, h, w / 2, readoutCenter, Math.max(170, Math.min(w, h) * 0.36), waveClock, anim, resting, true);
     c.globalAlpha = 1;
 
     // De la capa más alta a la más profunda; cada una tapa a la anterior.
-    drawWaterBand(c, w, h, surface - 5, 6, 2.4, resting ? "rgba(255, 155, 122, 0.55)" : "rgba(232, 243, 241, 0.28)");
+    const crest = resting ? "rgba(255, 155, 122, 0.55)" : losing ? "rgba(160, 108, 213, 0.75)" : "rgba(232, 243, 241, 0.28)";
+    drawWaterBand(c, w, h, surface - 5, 6, 2.4, crest);
     const topBand = Math.min(3, Math.floor(tideLevel * 4 + 1e-6));
     for (let i = topBand; i >= 0; i--) {
       const isSurface = i === topBand;
@@ -984,7 +983,8 @@
 
   function drawFlowAnimation(timestamp) {
     const reduced = reducedMotionQuery.matches;
-    const resting = isResting();
+    const resting = timer.phase === "BREAK";
+    const losing = timer.phase === "PAUSED";
     const dt = lastFrameTime ? Math.min(0.1, (timestamp - lastFrameTime) / 1000) : 0;
     lastFrameTime = timestamp;
     if (!reduced) waveClock += dt * (timer.phase === "IDLE" || timer.phase === "PAUSED" ? 0.5 : 1);
@@ -996,7 +996,7 @@
 
     const anim = resolveAnimation(prefs.timerAnimation, resting, timer.category, timer.subTag);
     const visible = needsTideDraw();
-    if (visible) drawTide(isFocusOverlayVisible() ? overlayTide : viewTide, anim, resting);
+    if (visible) drawTide(isFocusOverlayVisible() ? overlayTide : viewTide, anim, resting, losing);
     animFrameId = visible && !reduced ? window.requestAnimationFrame(drawFlowAnimation) : null;
   }
 
@@ -1169,7 +1169,7 @@
     }
 
     const pausedSeconds = getElapsedPausedSeconds();
-    const totalBreakSeconds = Math.max(0, (actualBreakSeconds || 0) + pausedSeconds);
+    const totalBreakSeconds = Math.max(0, (actualBreakSeconds || 0) + pausedSeconds); // ver getRestSeconds
 
     const session = {
       id: uid(),
@@ -1277,16 +1277,14 @@
     const countedBreak = recordedBreakSeconds(elapsedBreak, timer.breakTotalSeconds);
 
     // La racha se evalúa con el tiempo real; el historial guarda como máximo lo programado.
-    let pausedSecs = getElapsedPausedSeconds();
+    // Las pausas son tiempo perdido: no cuentan como descanso para reiniciarla.
     const idx = timer.savedSessionId ? sessions.findIndex((s) => s.id === timer.savedSessionId) : -1;
     if (idx !== -1) {
-      pausedSecs = sessions[idx].pausedSeconds || 0;
-      sessions[idx].actualBreakSeconds = countedBreak + pausedSecs;
+      sessions[idx].actualBreakSeconds = countedBreak + getLostSeconds(sessions[idx]);
       persistSessions();
     }
-    const totalRestSeconds = elapsedBreak + pausedSecs;
 
-    const nextStreak = totalRestSeconds >= FLOW_CONSTANTS.STREAK_RESET_BREAK_SECONDS
+    const nextStreak = elapsedBreak >= FLOW_CONSTANTS.STREAK_RESET_BREAK_SECONDS
       ? 0
       : (timer.continuousFlowStreakSeconds || 0);
 
@@ -1336,7 +1334,10 @@
     if (reducedMotionQuery.matches) ensureCanvasLoop();
 
     const isBreak = timer.phase === "BREAK";
-    [viewTide, overlayTide].forEach((tide) => tide.root.classList.toggle("is-break", isResting()));
+    [viewTide, overlayTide].forEach((tide) => {
+      tide.root.classList.toggle("is-break", isBreak);
+      tide.root.classList.toggle("is-losing", timer.phase === "PAUSED");
+    });
 
     if (isBreak) {
       const rem = getBreakRemainingSeconds();
@@ -1368,10 +1369,13 @@
     const formattedFocus = formatTimer(focusSecs);
     const pausedSecs = getElapsedPausedSeconds();
 
-    let earnedText = `Descanso ganado: ${formatTimer(calculateEarnedBreakSeconds(focusSecs, timer.breakRatioDivisor))}`;
+    const earnedBreak = formatTimer(calculateEarnedBreakSeconds(focusSecs, timer.breakRatioDivisor));
+    let earnedText = `Descanso ganado: ${earnedBreak}`;
     if (timer.phase === "IDLE") earnedText = `Ganas 1 min de descanso cada ${timer.breakRatioDivisor} de enfoque`;
-    else if (isPaused) earnedText = `En pausa: ${formatTimer(pausedSecs)}`;
-    const nextText = stageSnap.nextStage
+    else if (isPaused) earnedText = `Tiempo perdido: ${formatTimer(pausedSecs)}`;
+    const nextText = isPaused
+      ? "Sigue cuando puedas"
+      : stageSnap.nextStage
       ? `${stageSnap.nextStage.title} en ${formatTimer(stageSnap.secondsToNextStage)}`
       : "Descansa cuando sientas fatiga";
 
@@ -1396,7 +1400,7 @@
 
     setText("active-bar-time", formattedFocus);
     setText("active-bar-label", isPaused
-      ? `En pausa ${formatTimer(pausedSecs)}`
+      ? `Tiempo perdido ${formatTimer(pausedSecs)}`
       : (timer.taskTitle || "").trim() || stage.title);
 
     if (timer.phase === "FLOWING") {
@@ -1502,7 +1506,9 @@
 
     document.getElementById("dial-hint").textContent = isBreak
       ? "Descansa la vista y muévete un poco. Te avisaremos cuando baje la marea."
-      : "El agua sube mientras te concentras. Detén el bloque cuando sientas fatiga.";
+      : timer.phase === "PAUSED"
+        ? "La pausa no cuenta como descanso, sino como tiempo perdido. Sigue cuando puedas o termina el bloque para descansar."
+        : "El agua sube mientras te concentras. Detén el bloque cuando sientas fatiga.";
 
     renderActiveSessionSurface();
     renderTimerTickOnly();
@@ -1521,7 +1527,7 @@
     const pausedNoteEl = document.getElementById("reflection-paused-note");
     if (pausedSecs > 0) {
       pausedNoteEl.hidden = false;
-      pausedNoteEl.textContent = `Pausas contadas como descanso: ${formatTimer(pausedSecs)}`;
+      pausedNoteEl.textContent = `Tiempo perdido en pausas: ${formatTimer(pausedSecs)}`;
     } else {
       pausedNoteEl.hidden = true;
     }
@@ -1625,6 +1631,11 @@
           <dd class="kpi-sub">${stats.totalDistractions} ${stats.totalDistractions === 1 ? "distracción" : "distracciones"}</dd>
         </div>
         <div>
+          <dt>Tiempo perdido</dt>
+          <dd>${formatDurationHuman(stats.totalLostSeconds)}</dd>
+          <dd class="kpi-sub">${stats.pausedSessionCount ? `En pausas de ${stats.pausedSessionCount} ${stats.pausedSessionCount === 1 ? "sesión" : "sesiones"}` : "Ninguna pausa en este periodo"}</dd>
+        </div>
+        <div>
           <dt>Calidad media</dt>
           <dd>${stats.avgFocusQuality.toFixed(1)} / 5</dd>
           <dd class="kpi-sub">Racha: ${stats.currentStreakDays} d (máxima ${stats.longestStreakDays} d)</dd>
@@ -1634,6 +1645,7 @@
 
     // Weekly stacked SVG bar chart
     renderWeeklyChart(stats.dailySeries);
+    renderTimeUse(stats);
 
     // Stages distribution
     document.getElementById("stages-flow20-label").textContent = `${stats.flow20PlusRatePercent}% Flujo (20m+)`;
@@ -1792,15 +1804,56 @@
     });
   }
 
+  // A dónde se fue el tiempo: enfoque, descanso y pausas, y en qué franja del día se pierde más.
+  function renderTimeUse(stats) {
+    const parts = [
+      { label: "Enfoque", seconds: stats.totalFocusSeconds, color: STUDY_COLOR },
+      { label: "Descanso", seconds: stats.totalBreakSeconds, color: REST_COLOR },
+      { label: "Tiempo perdido", seconds: stats.totalLostSeconds, color: LOST_COLOR },
+    ];
+    const total = Math.max(1, parts.reduce((acc, p) => acc + p.seconds, 0));
+    const percent = (p) => Math.round((p.seconds / total) * 100);
+
+    const slots = stats.timeOfDayInsights;
+    const worst = slots.reduce((a, b) => (b.lostPercent > a.lostPercent ? b : a));
+    document.getElementById("chart-time-use").innerHTML = `
+      <div class="split-bar time-use-bar" aria-hidden="true">
+        ${parts.filter((p) => p.seconds > 0).map((p) => `<div style="flex:${p.seconds} 0 0;background:${p.color}" title="${p.label}: ${formatDurationHuman(p.seconds)}"></div>`).join("")}
+      </div>
+      <dl class="time-use-list">
+        ${parts.map((p) => `
+          <div>
+            <dt><span class="legend-swatch" style="background:${p.color}"></span>${p.label}</dt>
+            <dd class="tabular">${formatDurationHuman(p.seconds)} <span class="meta-text">${percent(p)}%</span></dd>
+          </div>`).join("")}
+      </dl>
+      <h3 class="time-use-title">Tiempo perdido por franja</h3>
+      ${slots.map((slot) => `
+        <div class="bar-row">
+          <div class="bar-row-head">
+            <span>${slot.slotName}</span>
+            <span class="tabular meta-text">${slot.sessionCount ? `${formatDurationHuman(slot.lostSeconds)}, ${slot.lostPercent}%` : "Sin sesiones"}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${slot.lostPercent}%;background:${LOST_COLOR}"></div></div>
+        </div>`).join("")}
+    `;
+    document.getElementById("time-use-hint").textContent = worst.lostPercent > 0
+      ? `Donde más tiempo pierdes: ${worst.slotName.toLowerCase()}.`
+      : "No perdiste tiempo en pausas en este periodo.";
+  }
+
   function renderWeeklyChart(series) {
-    const maxMin = Math.max(10, ...series.map((d) => d.totalMinutes));
+    // Una pausa olvidada no debe aplastar la gráfica: su barra se recorta y el detalle da la cifra real.
+    const focusMax = Math.max(10, ...series.map((d) => d.totalMinutes));
+    const shownLost = (d) => Math.min(d.lostMinutes, focusMax);
+    const maxMin = Math.max(10, ...series.map((d) => d.totalMinutes + shownLost(d)));
     const w = 420;
     const h = 160;
     const barW = 28;
     const step = (w - 40) / series.length;
 
     const describe = (d) =>
-      `${d.dayLabel}: ${d.totalMinutes} min (Estudio ${d.studyMinutes}, Trabajo ${d.workMinutes}) en ${d.sessionCount} ses.`;
+      `${d.dayLabel}: ${d.totalMinutes} min (Estudio ${d.studyMinutes}, Trabajo ${d.workMinutes}) en ${d.sessionCount} ses.${d.lostMinutes ? ` Tiempo perdido: ${formatDurationHuman(d.lostMinutes * 60)}.` : ""}`;
 
     const bars = series.map((d, i) => {
       const x = 28 + i * step + (step - barW) / 2;
@@ -1808,11 +1861,15 @@
       const workH = (d.workMinutes / maxMin) * 110;
       const yWork = 126 - workH;
       const yStudy = yWork - studyH;
+      const lostH = (shownLost(d) / maxMin) * 110;
+      const gap = d.totalMinutes > 0 ? 2 : 0;
+      const yLost = yStudy - lostH;
       return `
         <g class="chart-point" role="button" tabindex="0" aria-label="${describe(d)}" data-weekly-idx="${i}">
           <rect x="${x}" y="16" width="${barW}" height="110" rx="6" class="chart-slot"></rect>
           ${workH > 0 ? `<rect x="${x}" y="${yWork}" width="${barW}" height="${workH}" rx="4" fill="${WORK_COLOR}"></rect>` : ""}
           ${studyH > 0 ? `<rect x="${x}" y="${yStudy}" width="${barW}" height="${studyH}" rx="4" fill="${STUDY_COLOR}"></rect>` : ""}
+          ${lostH > gap ? `<rect x="${x}" y="${yLost}" width="${barW}" height="${lostH - gap}" rx="4" fill="${LOST_COLOR}"></rect>` : ""}
           <text x="${x + barW / 2}" y="148" text-anchor="middle" class="chart-label" font-size="11.5">${d.dayLabel}</text>
         </g>
       `;
@@ -2062,11 +2119,11 @@
     const stage = computeFlowStage(s.focusSeconds).currentStage;
     const ended = new Date(s.endedAtMillis);
     const time = `${String(ended.getHours()).padStart(2, "0")}:${String(ended.getMinutes()).padStart(2, "0")}`;
-    const pausedSecs = Number(s.pausedSeconds) || 0;
+    const lostSecs = getLostSeconds(s);
+    const restSecs = getRestSeconds(s);
     const details = [
-      s.actualBreakSeconds > 0
-        ? `Descanso ${formatDurationHuman(s.actualBreakSeconds)}${pausedSecs > 0 ? ` (pausa ${formatDurationHuman(pausedSecs)})` : ""}`
-        : "Sin descanso",
+      restSecs > 0 ? `Descanso ${formatDurationHuman(restSecs)}` : "Sin descanso",
+      ...(lostSecs > 0 ? [`Perdido ${formatDurationHuman(lostSecs)}`] : []),
       `Calidad ${s.focusQuality}/5`,
     ];
     if (s.distractionCount > 0) details.push(`${s.distractionCount} ${s.distractionCount === 1 ? "distracción" : "distracciones"}`);
@@ -2234,7 +2291,7 @@
     const animations = document.getElementById("animation-picker-grid");
     renderKeepingFocus(animations, ANIMATIONS.map((a) => {
       const active = prefs.timerAnimation === a.id;
-      const auto = resolveAnimation("AUTO", isResting(), timer.category, timer.subTag);
+      const auto = resolveAnimation("AUTO", timer.phase === "BREAK", timer.category, timer.subTag);
       return `
       <button type="button" class="animation-option ${active ? "is-active" : ""}" aria-pressed="${active}" data-pick-anim="${a.id}">
         <strong>${escapeHtml(a.title)}</strong>

@@ -352,11 +352,12 @@
               <div class="card-head">
                 <div>
                   <h2 class="card-title">Actividad últimos 7 días</h2>
-                  <p class="card-subtitle">Minutos enfocados por categoría</p>
+                  <p class="card-subtitle">Minutos enfocados por categoría y perdidos en pausas</p>
                 </div>
                 <div class="legend-inline">
                   <span class="legend-item"><span class="legend-swatch swatch-study"></span>Estudio</span>
                   <span class="legend-item"><span class="legend-swatch swatch-work"></span>Trabajo</span>
+                  <span class="legend-item"><span class="legend-swatch swatch-lost"></span>Perdido</span>
                 </div>
               </div>
               <div id="chart-weekly" class="chart-area"></div>
@@ -399,6 +400,18 @@
               <p class="chart-detail meta-text" id="fatigue-hint"></p>
             </article>
           </div>
+
+          <!-- Uso del tiempo -->
+          <article class="panel chart-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">A dónde se fue tu tiempo</h2>
+                <p class="card-subtitle">Las pausas cuentan como tiempo perdido, no como descanso</p>
+              </div>
+            </div>
+            <div id="chart-time-use"></div>
+            <p class="chart-detail meta-text" id="time-use-hint"></p>
+          </article>
 
           <!-- Calendario 30 días -->
           <article class="panel chart-card">
