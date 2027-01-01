@@ -9,7 +9,7 @@ Versión web de la app Android **Método Flowmodoro**. Es HTML, CSS y JavaScript
 - **Cronómetro preciso** con `Date.now()`, sin desfase en segundo plano, y pantalla completa.
 - **Fondos y animaciones:** 20 paisajes o la marea nocturna, combinables con 22 animaciones desde "Fondo y animación".
 - **Descansos proporcionales** (`1:4`, `1:5`, `1:6`), descanso largo sugerido tras 90 min y extensión de 2 min. Si olvidas terminar un descanso, solo se registra lo programado.
-- **Estadísticas e historial** con gráficas, calendario de 30 días, curva de fatiga, rendimiento por lugar y registro manual.
+- **Estadísticas e historial** con gráficas, calendario de 30 días, curva de fatiga, rendimiento por lugar, comparación con el periodo anterior, evolución de 12 semanas, semana típica, récords y registro manual.
 - **Accesible:** se usa entera con teclado, funciona con lectores de pantalla y respeta la preferencia de movimiento reducido.
 - **Cuenta opcional:** sin cuenta, todo se queda en `localStorage`. Al iniciar sesión, el historial, las etiquetas, los lugares y los ajustes de descanso se guardan también en el servidor.
 - **Privacidad:** sin rastreadores ni CDN; las fuentes van incluidas. Sin cuenta no se hace ninguna petición externa.

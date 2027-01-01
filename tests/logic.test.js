@@ -66,3 +66,33 @@ test('las pausas son tiempo perdido y no descanso, también en sesiones antiguas
   assert.equal(stats.dailySeries.at(-1).lostMinutes, 10);
   assert.equal(stats.timeOfDayInsights.reduce((a, b) => a + b.lostSeconds, 0), 600);
 });
+
+test('la comparación corta el periodo anterior a la misma hora', () => {
+  const now = new Date(2026, 5, 17, 12).getTime(); // miércoles
+  const at = (days, hour, over = {}) => session({endedAtMillis: new Date(2026, 5, 17 - days, hour).getTime(), ...over});
+  const list = [at(0, 10), at(1, 11, {focusSeconds: 600, pausedSeconds: 60}), at(1, 18), at(8, 10), at(13, 10), at(14, 10)];
+  const today = L.computeComparison(list, 'TODAY', now);
+  assert.equal(today.current.focusSeconds, 1500);
+  assert.deepEqual(today.previous, {focusSeconds: 600, sessionCount: 1, avgQuality: 4, lostSeconds: 60});
+  const week = L.computeComparison(list, 'WEEK', now);
+  assert.equal(week.current.sessionCount, 3);
+  assert.equal(week.previous.sessionCount, 2);
+  assert.equal(L.computeComparison(list, 'ALL', now), null);
+});
+
+test('el progreso agrupa por semanas de lunes a domingo y guarda los récords', () => {
+  const now = new Date(2026, 5, 17, 12).getTime(); // miércoles
+  const at = (day, focusSeconds) => session({endedAtMillis: new Date(2026, 5, day, 10).getTime(), focusSeconds});
+  // lunes 15 y domingo 14 son semanas distintas; lunes 8 comparte semana con el domingo 14
+  const p = L.computeProgress([at(15, 1000), at(14, 3000), at(8, 2000), at(8, 2500), at(1, 1500), at(17, 600)], now);
+  assert.equal(p.weeks.length, 12);
+  assert.deepEqual(p.weeks.slice(-3).map((w) => w.seconds), [1500, 7500, 1600]);
+  assert.equal(p.avgWeekSeconds, 4500);
+  const monday = p.weekdayAverages[0];
+  assert.deepEqual([monday.label, monday.dayCount, monday.avgSeconds], ['Lunes', 3, Math.round(7000 / 3)]);
+  assert.equal(p.weekdayAverages[2].avgSeconds, 0, 'hoy no cuenta en la media');
+  assert.equal(p.records.bestDay.seconds, 4500);
+  assert.equal(p.records.bestWeek.seconds, 7500);
+  assert.equal(p.records.longestSession.seconds, 3000);
+  assert.equal(p.records.totalSeconds, 10600);
+});

@@ -582,6 +582,103 @@
     };
   }
 
+  // Mismo instante (o medianoche) desplazado en días de calendario, sin desajustes por cambio de hora.
+  function shiftDays(ms, days) {
+    const d = new Date(ms);
+    d.setDate(d.getDate() + days);
+    return d.getTime();
+  }
+
+  function startOfWeekMillis(ms) {
+    const start = startOfDayMillis(ms);
+    return shiftDays(start, -((new Date(start).getDay() + 6) % 7)); // la semana empieza el lunes
+  }
+
+  // Compara el periodo con el anterior, cortado a la misma altura para que un día a medias no salga perdiendo.
+  function computeComparison(sessions, period, nowMillis = Date.now()) {
+    const days = { TODAY: 1, WEEK: 7, MONTH: 30 }[period];
+    if (!days) return null;
+    const start = shiftDays(startOfDayMillis(nowMillis), 1 - days);
+    const summarize = (from, to) => {
+      const list = sessions.filter((s) => s.endedAtMillis >= from && s.endedAtMillis <= to);
+      return {
+        focusSeconds: list.reduce((acc, s) => acc + s.focusSeconds, 0),
+        sessionCount: list.length,
+        avgQuality: list.length ? list.reduce((acc, s) => acc + s.focusQuality, 0) / list.length : 0,
+        lostSeconds: list.reduce((acc, s) => acc + getLostSeconds(s), 0),
+      };
+    };
+    return {
+      current: summarize(start, nowMillis),
+      previous: summarize(shiftDays(start, -days), shiftDays(nowMillis, -days)),
+    };
+  }
+
+  // Progreso a largo plazo: no depende del periodo elegido.
+  function computeProgress(sessions, nowMillis = Date.now()) {
+    const WEEKS = 12;
+    const TYPICAL_DAYS = 56;
+    const byDay = new Map();
+    const byWeek = new Map();
+    let longest = null;
+    let firstDay = Infinity;
+    for (const s of sessions) {
+      const day = startOfDayMillis(s.endedAtMillis);
+      const week = startOfWeekMillis(day);
+      byDay.set(day, (byDay.get(day) || 0) + s.focusSeconds);
+      const w = byWeek.get(week) || { seconds: 0, count: 0 };
+      w.seconds += s.focusSeconds;
+      w.count += 1;
+      byWeek.set(week, w);
+      if (!longest || s.focusSeconds > longest.seconds) longest = { startMillis: day, seconds: s.focusSeconds };
+      firstDay = Math.min(firstDay, day);
+    }
+
+    const today = startOfDayMillis(nowMillis);
+    const thisWeek = startOfWeekMillis(nowMillis);
+    const weeks = [];
+    for (let i = WEEKS - 1; i >= 0; i--) {
+      const startMillis = shiftDays(thisWeek, -7 * i);
+      const w = byWeek.get(startMillis) || { seconds: 0, count: 0 };
+      weeks.push({ startMillis, seconds: w.seconds, sessionCount: w.count, isCurrent: i === 0 });
+    }
+    // La media solo cuenta semanas completas desde que empezaste.
+    const fullWeeks = weeks.filter((w) => !w.isCurrent && shiftDays(w.startMillis, 7) > firstDay);
+    const avgWeekSeconds = fullWeeks.length
+      ? Math.round(fullWeeks.reduce((acc, w) => acc + w.seconds, 0) / fullWeeks.length)
+      : null;
+
+    // Media por día de la semana, con los días vacíos incluidos y sin hoy, que aún no termina.
+    const weekdays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+      .map((label) => ({ label, seconds: 0, dayCount: 0 }));
+    for (let i = 1; i <= TYPICAL_DAYS; i++) {
+      const day = shiftDays(today, -i);
+      if (day < firstDay) break;
+      const slot = weekdays[(new Date(day).getDay() + 6) % 7];
+      slot.seconds += byDay.get(day) || 0;
+      slot.dayCount += 1;
+    }
+
+    const best = (entries) => entries.reduce((top, e) => (!top || e.seconds > top.seconds ? e : top), null);
+    return {
+      weeks,
+      avgWeekSeconds,
+      weekdayAverages: weekdays.map((d) => ({
+        label: d.label,
+        dayCount: d.dayCount,
+        avgSeconds: d.dayCount ? Math.round(d.seconds / d.dayCount) : 0,
+      })),
+      records: {
+        bestDay: best([...byDay].map(([startMillis, seconds]) => ({ startMillis, seconds }))),
+        bestWeek: best([...byWeek].map(([startMillis, w]) => ({ startMillis, seconds: w.seconds }))),
+        longestSession: longest,
+        longestStreakDays: computeLongestStreakDays(sessions),
+        totalSeconds: sessions.reduce((acc, s) => acc + s.focusSeconds, 0),
+        sessionCount: sessions.length,
+      },
+    };
+  }
+
   globalThis.FlowLogic = {
     FLOW_CONSTANTS,
     CATEGORIES,
@@ -603,5 +700,7 @@
     computeStreakDays,
     computeLongestStreakDays,
     computeStats,
+    computeComparison,
+    computeProgress,
   };
 })();

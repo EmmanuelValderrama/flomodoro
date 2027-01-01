@@ -16,6 +16,7 @@
     FLOW_CONSTANTS, CATEGORIES, DEFAULT_LOCATIONS, MAX_LOCATION_LENGTH, MAX_TAG_LENGTH, STAGES,
     clamp, startOfDayMillis, formatTimer, formatDurationHuman, getCategory,
     computeFlowStage, computeTideLevel, calculateEarnedBreakSeconds, recordedBreakSeconds, getLostSeconds, getRestSeconds, computeStats,
+    computeComparison, computeProgress,
   } = globalThis.FlowLogic;
   const {
     ApiError, api, validateUser, validatePassword, validateName, pickPrefs, encodeData, decodeData, mergeData, fingerprint,
@@ -42,6 +43,7 @@
   const WORK_COLOR = "#8DB8F0";
   const REST_COLOR = "#FF9B7A";
   const LOST_COLOR = "#A06CD5"; // tiempo perdido en pausas
+  const TOTAL_COLOR = "#2F93BD"; // enfoque total, sin separar por categoría
   const NIGHT_COLOR = "#101B3B";
   const DEEP_COLOR = "#1A3160";
   const FOAM_COLOR = "#E8F3F1";
@@ -1646,6 +1648,11 @@
     // Weekly stacked SVG bar chart
     renderWeeklyChart(stats.dailySeries);
     renderTimeUse(stats);
+    renderComparison(computeComparison(sessions, ui.statsPeriod));
+    const progress = computeProgress(sessions);
+    renderWeeksChart(progress);
+    renderWeekdays(progress.weekdayAverages);
+    renderRecords(progress.records);
 
     // Stages distribution
     document.getElementById("stages-flow20-label").textContent = `${stats.flow20PlusRatePercent}% Flujo (20m+)`;
@@ -1842,6 +1849,102 @@
       : "No perdiste tiempo en pausas en este periodo.";
   }
 
+  function formatShortDate(ms) {
+    return new Date(ms).toLocaleDateString("es", { day: "numeric", month: "short", year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  }
+
+  function renderComparison(comparison) {
+    document.getElementById("stats-comparison-card").hidden = !comparison;
+    if (!comparison) return;
+    setText("comparison-subtitle", {
+      TODAY: "Hoy frente a ayer a esta misma hora",
+      WEEK: "Últimos 7 días frente a los 7 anteriores",
+      MONTH: "Últimos 30 días frente a los 30 anteriores",
+    }[ui.statsPeriod]);
+    const { current, previous } = comparison;
+    const container = document.getElementById("stats-comparison");
+    if (!previous.sessionCount) {
+      container.innerHTML = `<p class="meta-text">No hay sesiones en el periodo anterior para comparar.</p>`;
+      return;
+    }
+    const metric = (label, key, format, unit = 1) => {
+      // Se resta lo que se muestra, para que las cifras cuadren a la vista.
+      const now = Math.floor(current[key] / unit + 1e-9) * unit;
+      const before = Math.floor(previous[key] / unit + 1e-9) * unit;
+      const diff = now - before;
+      const change = Math.abs(diff) < unit / 2 ? "Igual" : `${format(Math.abs(diff))} ${diff > 0 ? "más" : "menos"}`;
+      return `
+        <div class="metric-mini">
+          <span class="comparison-label">${label}</span>
+          <strong class="tabular">${change}</strong>
+          <span class="meta-text tabular">${format(now)}, antes ${format(before)}</span>
+        </div>`;
+    };
+    const minutes = (sec) => (sec < 60 ? "0m" : formatDurationHuman(sec));
+    const stars = (v) => v.toFixed(1);
+    container.innerHTML = [
+      metric("Enfoque", "focusSeconds", minutes, 60),
+      metric("Sesiones", "sessionCount", String),
+      current.sessionCount ? metric("Calidad media", "avgQuality", stars, 0.1) : "",
+      metric("Tiempo perdido", "lostSeconds", minutes, 60),
+    ].join("");
+  }
+
+  function renderWeeksChart({ weeks, avgWeekSeconds }) {
+    const max = Math.max(600, ...weeks.map((w) => w.seconds));
+    const w = 420;
+    const step = (w - 16) / weeks.length;
+    const barW = 22;
+    const describe = (week) =>
+      `${week.isCurrent ? "Esta semana" : `Semana del ${formatShortDate(week.startMillis)}`}: ${week.seconds ? `${formatDurationHuman(week.seconds)} en ${week.sessionCount} ses.` : "sin sesiones"}`;
+    const bars = weeks.map((week, i) => {
+      const x = 8 + i * step + (step - barW) / 2;
+      const barH = (week.seconds / max) * 110;
+      // Una etiqueta cada tres semanas, y siempre la actual.
+      const label = week.isCurrent ? "Hoy" : i % 3 === 0 ? formatShortDate(week.startMillis).replace(/ (de )?\d{4}$/, "") : "";
+      return `
+        <g class="chart-point" role="button" tabindex="0" aria-label="${describe(week)}" data-week-idx="${i}">
+          <rect x="${x}" y="16" width="${barW}" height="110" rx="6" class="chart-slot"></rect>
+          ${barH > 0 ? `<rect x="${x}" y="${126 - barH}" width="${barW}" height="${barH}" rx="4" fill="${TOTAL_COLOR}"></rect>` : ""}
+          ${label ? `<text x="${x + barW / 2}" y="148" text-anchor="middle" class="chart-label" font-size="11.5">${label}</text>` : ""}
+        </g>`;
+    }).join("");
+    const container = document.getElementById("chart-weeks");
+    container.innerHTML = `<svg viewBox="0 0 ${w} 160" role="group" aria-label="Enfoque de las últimas 12 semanas">${bars}</svg>`;
+    container.querySelectorAll("[data-week-idx]").forEach((g) => {
+      bindChartPoint(g, () => setText("chart-weeks-detail", describe(weeks[Number(g.dataset.weekIdx)])));
+    });
+    setText("weeks-average-label", avgWeekSeconds === null ? "" : `Media: ${formatDurationHuman(avgWeekSeconds)} por semana`);
+  }
+
+  function renderWeekdays(days) {
+    const max = Math.max(...days.map((d) => d.avgSeconds));
+    const best = days.find((d) => d.avgSeconds === max);
+    document.getElementById("chart-weekdays").innerHTML = days.map((d) => `
+      <div class="bar-row">
+        <div class="bar-row-head">
+          <span>${d.label}</span>
+          <span class="tabular meta-text">${d.dayCount ? formatDurationHuman(d.avgSeconds) : "Sin datos"}</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${max ? Math.round((d.avgSeconds / max) * 100) : 0}%;background:${TOTAL_COLOR}"></div></div>
+      </div>`).join("");
+    setText("weekdays-hint", max
+      ? `Tu día más fuerte: ${best.label.toLowerCase()}.`
+      : "Aparecerá cuando tengas sesiones de días anteriores.");
+  }
+
+  function renderRecords(records) {
+    const rows = [
+      ["Mejor día", formatDurationHuman(records.bestDay.seconds), formatShortDate(records.bestDay.startMillis)],
+      ["Mejor semana", formatDurationHuman(records.bestWeek.seconds), `Semana del ${formatShortDate(records.bestWeek.startMillis)}`],
+      ["Sesión más larga", formatDurationHuman(records.longestSession.seconds), formatShortDate(records.longestSession.startMillis)],
+      ["Racha más larga", `${records.longestStreakDays} ${records.longestStreakDays === 1 ? "día" : "días"}`, "Días seguidos con alguna sesión"],
+      ["Enfoque total", formatDurationHuman(records.totalSeconds), `${records.sessionCount} ${records.sessionCount === 1 ? "sesión" : "sesiones"}`],
+    ];
+    document.getElementById("stats-records").innerHTML = rows.map(([label, value, note]) => `
+      <div><dt>${label}</dt><dd>${value}</dd><dd class="kpi-sub">${note}</dd></div>`).join("");
+  }
+
   function renderWeeklyChart(series) {
     // Una pausa olvidada no debe aplastar la gráfica: su barra se recorta y el detalle da la cifra real.
     const focusMax = Math.max(10, ...series.map((d) => d.totalMinutes));
@@ -2022,7 +2125,7 @@
       return `
         <g class="chart-point" role="button" tabindex="0" aria-label="${describe(b)}" data-hourly-idx="${i}">
           <rect x="${x}" y="26" width="${barW}" height="96" rx="6" class="chart-slot"></rect>
-          ${barH > 0 ? `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="#2F93BD"></rect>` : ""}
+          ${barH > 0 ? `<rect x="${x}" y="${y}" width="${barW}" height="${barH}" rx="5" fill="${TOTAL_COLOR}"></rect>` : ""}
           <text x="${x + barW / 2}" y="142" text-anchor="middle" class="chart-label" font-size="10.5">${b.label}</text>
         </g>
       `;

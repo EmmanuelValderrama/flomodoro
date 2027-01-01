@@ -1335,6 +1335,26 @@ body.has-focus-overlay {
   gap: 2px;
 }
 
+.comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 20px 24px;
+  margin-top: 6px;
+}
+
+.comparison-grid .metric-mini > span {
+  display: block;
+}
+
+.comparison-grid .comparison-label {
+  color: var(--text);
+}
+
+.records-list {
+  align-self: stretch;
+  margin: 0;
+}
+
 .time-use-bar {
   height: 20px;
 }
